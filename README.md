@@ -34,6 +34,7 @@ NareFace（ナレトラ）の電池残量とファームウェア版を、XSOver
 - `discovery.py`: Baballonia の `LocalSettings.json`（`LastOpenedFaceCamera`）からホストのみ抽出
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
 - `state.py`: 検証済み最終IPのローカルのみ記憶（`state.json`。外部送信しない）
+- 固定URLが先頭256バイトにない場合も、0〜100の整数残量と有効な `window.__MDNS`（空文字を含む）の代入が両方確認できれば識別します。FW版は不要です。
 - `fetch.py`: LAN内機器の `GET /` 先頭256バイトのみ。リダイレクト・ループバック・別機器を拒否
 - `soc.py`: `window.__SOC` / `__VER` / `__MDNS` の独立抽出と検証（単一の真実装）
 - `version.py`: 版番号の解析と比較（単一の真実装）

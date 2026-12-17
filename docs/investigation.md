@@ -2,6 +2,12 @@
 
 確認日: 2026-12-17（すべて WebFetch によるページ本文の直接取得。検索要約のみで許可と判断していない）
 
+## 機器ページの識別条件 / Device page detection
+
+従来のURLがない場合、残量と設定名の両方で代入の区切りを確認する。値の直後にはセミコロンまたは `</script>` が必要。空の設定名は許容し、名前解決は識別条件に含めない。これは形式の判定であり機器認証ではない。
+
+Without the legacy URL, both battery and mDNS assignments must end with a semicolon or `</script>`. The name may be empty. Detection does not require DNS resolution or authenticate the device.
+
 ## 1. XSOverlay 公式 WebSocket API
 
 根拠URL: https://xsoverlay.vercel.app/Developer/websocket-api/overview

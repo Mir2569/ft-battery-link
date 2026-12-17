@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #19 固定URLのない機器ページでも残量と設定名から識別。Recognize device pages by battery and mDNS assignments when the fixed URL is absent.
+
 - 通信・保存なしで画面を確認できる `--preview` を追加。Added an offline GUI preview.
 
 - #1–#3, #10, #12 設定保存、トレイ復元、通知再試行、言語切替・診断、自動起動のエラー表示を修正。
