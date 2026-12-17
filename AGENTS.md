@@ -13,6 +13,18 @@
 - 着手前に `git status --short --branch` と `git log --oneline -5` を確認する。
 - 未コミット変更・未追跡ファイルはユーザー由来の変更として扱い、明示的な依頼なしに破棄・上書きしない。
 
+## Issue から PR のマージまで
+
+コード・テスト・文書の変更は、次の手順で進める。GitHub への投稿・push・マージは、ユーザーが許可した範囲で行う。
+
+1. **着手前**に関連 Issue を検索する。該当するものがあれば再利用し、なければ目的と完了条件を記載して作成する。投稿が未許可なら下書きを用意し、投稿前に許可を確認する。
+2. **作業ブランチ**を最新の既定ブランチ（通常は `origin/main`）から作る。継続作業では対応するブランチを使う。検証と混入確認の後、`git branch --show-current` と送信先のリポジトリ・ブランチを照合し、作業ブランチだけに push する。既定ブランチには直接 push しない。
+3. **PR** は既定ブランチをマージ先にし、変更内容と検証結果を書く。解決する Issue ごとに、本文に `Closes #123` のように実際の番号を指定する。部分対応や関連資料のみの Issue は `Refs #456` として区別する。
+4. **PR 作成後**に `gh pr view <PR番号> --json baseRefName,closingIssuesReferences` などでマージ先とクローズ対象の過不足を確認する。紐付けが違えば本文、手動リンク、コミットメッセージを調べ、原因に応じて修正・再確認する。履歴の書き換えは無断で行わない。PR 作成時点では Issue を閉じない。
+5. **マージ後**に `gh issue view <Issue番号> --json state,stateReason` などで完了を確認する。開いたままならマージ先、本文、リポジトリの自動クローズ設定を確認し、未解決の状態を報告する。PR 作成までの依頼ではマージせず、紐付けの確認結果を報告する。
+
+[GitHub のリンク方法](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)・[自動クローズ設定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-auto-closing-issues)
+
 ## コミットしない一覧（.gitignore / exclude 済み）
 
 - `DEVELOPMENT.local.md`・`WORKLOG.local.md` 等の `*.local.md`、`reference.local/`（読み取り専用参考資料）
