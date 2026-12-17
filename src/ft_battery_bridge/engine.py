@@ -129,6 +129,10 @@ class BatteryMonitor:
             self._last_success = None
             self._success_wall = None
 
+    def clock_now(self) -> float:
+        """エンジンと同じ時計の現在時刻を返す。"""
+        return self._clock()
+
     def test_fetch_now(self) -> BatterySnapshot:
         """周期ガードをバイパスして即時取得する（接続テスト用）。
 

@@ -13,6 +13,7 @@ from .config import Settings, load_settings
 from .discovery import default_settings_path, detect_host
 from .engine import BatteryMonitor
 from .gui import App
+from .local_http import LocalBatteryServer
 from .notify import SettingsNameNotifier, ThresholdNotifier
 from .single_instance import acquire, release
 from .state import load_verified_ip, save_verified_ip
@@ -38,6 +39,7 @@ def _run() -> int:
     settings_notifier = SettingsNameNotifier()
 
     ws = XSOverlayClient(settings.xsoverlay_ws_url)
+    local_http = LocalBatteryServer()
     detect_fn = None
     if settings.use_baballonia_detection:
         path = Path(settings.baballonia_settings_path) if settings.baballonia_settings_path else default_settings_path()
@@ -54,18 +56,21 @@ def _run() -> int:
         save_verified=None if preview else save_verified_ip,
         load_verified=None if preview else load_verified_ip,
     )
-    app = App(settings, monitor, ws)  # on_status は App.__init__ で登録される
+    app = App(settings, monitor, ws, local_http=local_http)  # on_status は App.__init__ で登録される
     if preview:
         # 表示確認中は通信・設定保存・自動起動の変更を行わない
-        for widget in (app.save_btn, app.auto_start_cb, app.conn_btn, app.notify_btn):
+        for widget in (app.save_btn, app.auto_start_cb, app.local_http_cb, app.conn_btn, app.notify_btn):
             widget.config(state="disabled")
         app.root.protocol("WM_DELETE_WINDOW", app.root.quit)
         app.status_line.config(text="プレビュー（通信・保存なし） / Offline preview")
     else:
         ws.start()  # 登録後に接続開始
+        if settings.local_http_enabled:
+            local_http.start()
     try:
         app.run()
     finally:
+        local_http.stop()
         ws.stop()
     return 0
 

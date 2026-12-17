@@ -70,6 +70,7 @@ class Settings:
     fw_auto_check: bool = False  # 任意の24時間ごと確認（既定OFF）
     fw_check_interval_hours: int = 24
     auto_start: bool = False  # 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU実行）
+    local_http_enabled: bool = False  # 互換ローカルHTTP提供（127.0.0.1:42137・既定OFF）
     fw_registry_path: str = ""  # 空なら同梱レジストリを使用
 
     def validated(self) -> "Settings":
@@ -85,7 +86,13 @@ class Settings:
         for key in ("device_host", "baballonia_settings_path", "fw_registry_path"):
             if not isinstance(s[key], str):
                 s[key] = getattr(d, key)
-        for key in ("use_baballonia_detection", "wrist_battery_display", "fw_auto_check", "auto_start"):
+        for key in (
+            "use_baballonia_detection",
+            "wrist_battery_display",
+            "fw_auto_check",
+            "auto_start",
+            "local_http_enabled",
+        ):
             if not isinstance(s[key], bool):
                 s[key] = getattr(d, key)
         if not strict_int(s["device_port"], 1, 65535):
