@@ -1,0 +1,4 @@
+# 実行時依存（固定）
+websockets==17.4
+pystray==0.19.5
+pillow==13.0.0
