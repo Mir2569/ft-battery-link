@@ -2,6 +2,9 @@
 
 保存先: Windows の %APPDATA%/FTBatteryBridge/settings.json
 個人のIP・パスはコードとリポジトリに固定しない。ユーザーのローカル設定のみ。
+
+型検証は厳格に行う（bool は int のサブクラスだが int 扱いとして拒否する）。
+不正型は既定値へ正規化する。保存は os.replace でアトミックに行う。
 """
 from __future__ import annotations
 
@@ -9,6 +12,7 @@ import json
 import os
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
+from urllib.parse import urlsplit
 
 APP_DIR_NAME = "FTBatteryBridge"
 
@@ -21,6 +25,32 @@ DEFAULT_XSOVERLAY_WS_URL = "ws://localhost:42070/?client=FTBatteryBridge"
 
 # 手首の電池一覧へのカスタム追加は公式APIで確認できていないため既定無効（保留）
 WRIST_BATTERY_API_AVAILABLE = False
+
+
+def _is_loopback_ws_url(url: object) -> bool:
+    """ws:// スキームかつループバックホストのみ受理（外部送信防止）。
+
+    localhost / 127.0.0.1 / ::1 のみ。ユーザー情報・範囲外ポートは拒否。
+    """
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme != "ws":
+        return False
+    if parts.username is not None or parts.password is not None:
+        return False
+    if parts.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return False
+    try:
+        port = parts.port
+    except ValueError:
+        return False
+    if port is not None and not (1 <= port <= 65535):
+        return False
+    return True
 
 
 @dataclass
@@ -43,28 +73,50 @@ class Settings:
     fw_registry_path: str = ""  # 空なら同梱レジストリを使用
 
     def validated(self) -> "Settings":
-        """許容範囲外の値を既定値へ正規化する。"""
+        """型不正・許容範囲外の値を既定値へ正規化する。"""
         s = asdict(self)
+        d = Settings()
+        # bool は int のサブクラスなので int を要求する箇所では明示的に拒否する
+        def strict_int(v, lo, hi) -> bool:
+            return isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
         if s["language"] not in ("ja", "en"):
-            s["language"] = "ja"
-        if not isinstance(s["device_port"], int) or not (1 <= s["device_port"] <= 65535):
-            s["device_port"] = 80
-        s["thresholds"] = [
-            t for t in s["thresholds"] if isinstance(t, int) and 0 <= t <= 100
-        ]
+            s["language"] = d.language
+        for key in ("device_host", "baballonia_settings_path", "fw_registry_path"):
+            if not isinstance(s[key], str):
+                s[key] = getattr(d, key)
+        for key in ("use_baballonia_detection", "wrist_battery_display", "fw_auto_check", "auto_start"):
+            if not isinstance(s[key], bool):
+                s[key] = getattr(d, key)
+        if not strict_int(s["device_port"], 1, 65535):
+            s["device_port"] = d.device_port
+        if isinstance(s["thresholds"], (list, tuple)):
+            ts = [
+                t for t in s["thresholds"]
+                if isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= 100
+            ]
+            # 重複排除し昇順に正規化（通知の発火順序を決める）
+            s["thresholds"] = sorted(set(ts))
+        else:
+            s["thresholds"] = list(d.thresholds)
         if not s["thresholds"]:
-            s["thresholds"] = [20, 10, 5]
-        if not isinstance(s["reenable_at"], int) or not (1 <= s["reenable_at"] <= 100):
-            s["reenable_at"] = 25
-        defaults = Settings()
+            s["thresholds"] = list(d.thresholds)
+        if not strict_int(s["reenable_at"], 1, 100):
+            s["reenable_at"] = d.reenable_at
+        # 閾値と再有効化値の整合: 再有効化値は最高閾値より大でなければ
+        # 発火済みの上位閾値が二度と再有効化できない。違反は max+1（上限100）へ修正。
+        if s["reenable_at"] <= max(s["thresholds"]):
+            s["reenable_at"] = min(max(s["thresholds"]) + 1, 100)
         for key, lo in (
             ("fetch_interval_seconds", 5),
             ("display_interval_seconds", 5),
             ("expire_seconds", 30),
             ("fw_check_interval_hours", 1),
         ):
-            if not isinstance(s[key], int) or s[key] < lo:
-                s[key] = getattr(defaults, key)
+            if not strict_int(s[key], lo, 24 * 365):
+                s[key] = getattr(d, key)
+        if not _is_loopback_ws_url(s["xsoverlay_ws_url"]):
+            s["xsoverlay_ws_url"] = d.xsoverlay_ws_url
         return Settings(**s)
 
 
@@ -86,14 +138,21 @@ def load_settings(path: Path | None = None) -> Settings:
     if not isinstance(data, dict):
         return Settings()
     known = {k: v for k, v in data.items() if k in Settings().__dict__}
-    return Settings(**known).validated()
+    try:
+        return Settings(**known).validated()
+    except (TypeError, ValueError):
+        # 想定外の型で構築不能な場合も既定値へフォールバック（クラッシュしない）
+        return Settings()
 
 
 def save_settings(settings: Settings, path: Path | None = None) -> Path:
     path = path or settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
+    # 一時ファイルから os.replace でアトミック置換（途中破損防止）
+    tmp = path.parent / f".{path.name}.tmp.{os.getpid()}"
+    tmp.write_text(
         json.dumps(asdict(settings.validated()), ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    os.replace(tmp, path)
     return path

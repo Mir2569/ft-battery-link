@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -62,7 +62,9 @@ def load_registry(path: Path) -> list[RegistryEntry]:
         raise RegistryFormatError(f"読み込み失敗: {exc}") from exc
     except json.JSONDecodeError as exc:
         raise RegistryFormatError(f"JSON不正: {exc}") from exc
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
+    # bool は int のサブクラスなので schema_version=true を通さない
+    schema = data.get("schema_version") if isinstance(data, dict) else None
+    if isinstance(schema, bool) or schema != 1:
         raise RegistryFormatError("schema_version=1 の形式のみ")
     entries = data.get("entries")
     if not isinstance(entries, list):
@@ -101,12 +103,20 @@ def _parse_verified_at(text: str) -> datetime | None:
         return None
 
 
-def _age_days(verified: datetime, now: datetime) -> float | None:
-    """経過日数。未来日時は None（確認不可）。timezone混在は比較不能として None。"""
-    try:
-        age = now - verified
-    except TypeError:
-        return None
+def _to_utc(dt: datetime) -> datetime:
+    """ timezone-aware UTC に正規化する。naive（タイムゾーン無し）は UTC とみなす。
+
+    タイムゾーン付き ISO 8601（"…Z" / "…+09:00"）と naive 現在時刻の
+    混在比較で TypeError にならないよう、比較前に両方を UTC 化する方法。
+    """
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _age_days(verified_utc: datetime, now_utc: datetime) -> float | None:
+    """経過日数。未来日時は None（確認不可）。both aware の UTC 同士で比較する。"""
+    age = now_utc - verified_utc
     if age.total_seconds() < 0:
         return None  # 未来の検証日時
     return age.total_seconds() / 86400
@@ -120,7 +130,8 @@ def check_firmware(
     max_age_days: int = MAX_AGE_DAYS,
 ) -> FwResult:
     """レジストリから確認済み最新版を判定する。"""
-    now = now or datetime.now()
+    # 現在時刻は UTC aware で扱う（verified_at のタイムゾーン混在を正規化する）
+    now_utc = _to_utc(now or datetime.now(timezone.utc))
     try:
         entries = load_registry(registry_path)
     except RegistryFormatError as exc:
@@ -133,22 +144,25 @@ def check_firmware(
         # 同一機器に矛盾する複数登録は安全側に確認不可
         return FwResult(STATE_CANNOT_VERIFY, current_version, reason="登録情報が矛盾（複数版）")
 
-    entry = candidates[-1]  # 最新登録を採用
-    if not _source_is_official(entry.source_url):
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="出典が公式ドメインでない")
-    if entry.parsed() is None:
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="版形式が未知")
-    verified = _parse_verified_at(entry.verified_at)
-    if verified is None:
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未知形式")
-    age = _age_days(verified, now)
-    if age is None:
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未来または比較不能")
-    if age > max_age_days:
-        return FwResult(
-            STATE_CANNOT_VERIFY, current_version, reason="確認情報が古い",
-            latest=entry.version, verified_at=entry.verified_at, source_url=entry.source_url,
-        )
+    # 最新採用前の全候補を検証する（過去エントリの不正も握り返さない）
+    for e in candidates:
+        if not _source_is_official(e.source_url):
+            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="出典が公式ドメインでない")
+        if e.parsed() is None:
+            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="版形式が未知")
+        verified = _parse_verified_at(e.verified_at)
+        if verified is None:
+            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未知形式")
+        age = _age_days(_to_utc(verified), now_utc)
+        if age is None:
+            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未来または比較不能")
+        if age > max_age_days:
+            return FwResult(
+                STATE_CANNOT_VERIFY, current_version, reason="確認情報が古い",
+                latest=e.version, verified_at=e.verified_at, source_url=e.source_url,
+            )
+
+    entry = candidates[-1]  # 全候補検証済みのうち最新登録を採用
 
     newer: bool | None = None
     if current_version is not None:

@@ -69,19 +69,22 @@ def resolve_is_lan(host: str) -> bool:
     return resolve_lan_ip(host) is not None
 
 
-def fetch_prefix(
+def fetch_prefix_with_ip(
     host: str,
     port: int = 80,
     timeout: float = 5.0,
     prefix_bytes: int = PREFIX_BYTES,
     require_marker: bool = True,
-) -> bytes:
-    """GET / の先頭 prefix_bytes を返す。失敗は FetchError。
+) -> tuple[bytes, str]:
+    """GET / の先頭 prefix_bytes と、実際に接続した LAN内 IPv4 を返す。
 
+    接続先IPを返すことで、ホスト名接続でも「検証済みIP」を正確に記録できる。
+    失敗は FetchError。
     require_marker: 先頭部分に機器識別マーカーが無ければ別機器扱いで拒否。
     （取得失敗・未対応を「消失」と断定しないための識別）
     """
-    if not isinstance(port, int) or not (1 <= port <= 65535):
+    # bool は int のサブクラスだがポートとして拒否（True=1 を通さない）
+    if not isinstance(port, int) or isinstance(port, bool) or not (1 <= port <= 65535):
         raise FetchError(f"ポートが範囲外: {port}")
     ip = resolve_lan_ip(host)
     if ip is None:
@@ -96,8 +99,20 @@ def fetch_prefix(
         data = resp.read(prefix_bytes)
         if require_marker and DEVICE_MARKER not in data:
             raise FetchError("機器識別マーカーなし（FT機器ページとは確認できません。消失は断定しません）")
-        return data
+        return data, ip
     except (OSError, http.client.HTTPException) as exc:
         raise FetchError(str(exc)) from exc
     finally:
         conn.close()
+
+
+def fetch_prefix(
+    host: str,
+    port: int = 80,
+    timeout: float = 5.0,
+    prefix_bytes: int = PREFIX_BYTES,
+    require_marker: bool = True,
+) -> bytes:
+    """GET / の先頭 prefix_bytes を返す（接続IPは返さない互換版）。失敗は FetchError。"""
+    data, _ = fetch_prefix_with_ip(host, port, timeout, prefix_bytes, require_marker)
+    return data
