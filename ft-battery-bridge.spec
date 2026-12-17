@@ -2,15 +2,15 @@
 
 
 a = Analysis(
-    ['E:/GitHub/ft-battery-bridge/run.py'],
-    pathex=['E:/GitHub/ft-battery-bridge/src'],
+    ['run.py'],
+    pathex=['src'],
     binaries=[],
-    datas=[('E:/GitHub/ft-battery-bridge/src/ft_battery_bridge/data', 'ft_battery_bridge/data')],
-    hiddenimports=[],
+    datas=[('src/ft_battery_bridge/data', 'ft_battery_bridge/data')],
+    hiddenimports=['six', 'six.moves', 'websockets.asyncio.client'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=['pystray'],
     noarchive=False,
     optimize=0,
 )

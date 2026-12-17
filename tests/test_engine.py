@@ -36,7 +36,7 @@ def make_monitor(clock=None, fetch_fn=None, host="192.168.0.7", notifier=None, *
         expire_seconds=kw.get("expire_seconds", 75),
         notifier=notifier,
         settings_notifier=kw.get("settings_notifier"),
-        mdns_resolve=kw.get("mdns_resolve"),
+        mdns_resolve=kw.get("mdns_resolve", lambda _: None),
         save_verified=kw.get("save_verified"),
         load_verified=kw.get("load_verified"),
     )
@@ -186,7 +186,8 @@ def test_manual_host_respected_over_detection():
 
 
 def test_load_verified_initial_state():
-    m = BatteryMonitor(host="", detect_fn=lambda: None, load_verified=lambda: "192.168.0.3")
+    m = BatteryMonitor(host="", detect_fn=lambda: None, load_verified=lambda: "192.168.0.3",
+                       fetch_fn=lambda *_: b"window.__SOC=42;")
     snap = m.tick(1000.0)
     assert snap.verified_ip == "192.168.0.3"
 

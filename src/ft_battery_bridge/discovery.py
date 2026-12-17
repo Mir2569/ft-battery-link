@@ -4,13 +4,14 @@
 主経路はユーザーPC上の Baballonia 設定ファイル LocalSettings.json の
 LastOpenedFaceCamera（値は "http://<host>/face" 形式のカメラURL）から
 ホストのみ抽出する。設定全文・映像・認証情報は取得保存しない
-（対象キーの値だけを regex で取り出し、生値をログに出さない）。
+（上限付きでJSONを解析し、生値をログに出さない）。
 
 検出失敗・ファイル不在・形式不明は None を返す。消失と断定しない。
 LAN外に解決されるホストは拒否する。
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -29,14 +30,13 @@ def default_settings_path() -> Path:
     return Path(base) / "ProjectBabble" / "ApplicationData" / "LocalSettings.json"
 
 
-_KEY_RE = re.compile(r'"LastOpenedFaceCamera"\s*:\s*"([^"]*)"')
-
 # Windows ドライブパス（C:\ c:\ D:\ など全ドライブレター）は接続先として拒否
 _DEVICE_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 # ホスト文字 whitelist: 英数字・ドット・ハイフン。
 # 空白（"USB Camera 2"）、@（user@host）、コロン2個以上は通過しない
-_HOST_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
+_HOST_RE = re.compile(r"(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+                      r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*")
 
 
 class DiscoveryError(Exception):
@@ -83,7 +83,7 @@ def parse_host(value: str) -> str | None:
     if head.count(":") > 1:
         return None
     host, _, port = head.partition(":")
-    if port and (not port.isdigit() or not (1 <= int(port) <= 65535)):
+    if ":" in head and (not port.isascii() or len(port) > 5 or not port.isdigit() or not (1 <= int(port) <= 65535)):
         return None
     if not _HOST_RE.fullmatch(host):
         return None
@@ -97,18 +97,16 @@ def host_from_settings(path: Path) -> str | None:
     JSON のスラッシュエスケープ（http:\\/\\/host\\/face）も解釈する。
     """
     try:
-        raw = path.read_bytes()[:MAX_SETTINGS_BYTES]
-    except OSError:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_SETTINGS_BYTES + 1)
+        if len(raw) > MAX_SETTINGS_BYTES:
+            return None
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (OSError, ValueError, RecursionError):
         return None
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
+    if not isinstance(data, dict):
         return None
-    m = _KEY_RE.search(text)
-    if m is None:
-        return None
-    # JSON標準のスラッシュエスケープを正規化してからパースする
-    host = parse_host(m.group(1).replace("\\/", "/"))
+    host = parse_host(data.get("LastOpenedFaceCamera"))
     if host is None:
         return None
     if resolve_lan_ip(host) is None:

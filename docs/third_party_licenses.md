@@ -7,15 +7,21 @@
 | package | license | 用途 |
 |---|---|---|
 | websockets | BSD-3-Clause | XSOverlay 公式 WebSocket クライアント |
-| pystray | LGPLv3 | トレイ常駐（EXEに同梱。上流ソースは公開されており、ユーザーはライブラリを置換・再構築できる） |
+| pystray | LGPLv3 | トレイ常駐（ZIP 内の lib/pystray に未変更のソースを同梱） |
 | Pillow | MIT-CMU | トレイアイコン描画 |
 
 ライセンス表記はインストール済みパッケージのメタデータ（`importlib.metadata`、2026-12-17 確認）に基づく:
 websockets BSD-3-Clause / pystray LGPLv3 / Pillow MIT-CMU / pyinstaller "GPLv2-or-later with a special exception"。
 
+## ZIP とライブラリの交換 / ZIP and library replacement
+
+ZIP の LICENSE はアプリ本体用。licenses/ に上記3パッケージ、six、PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
+
+The ZIP includes the application LICENSE and upstream texts in licenses/. See licenses/pystray/COPYING and COPYING.LGPL for GPLv3 and LGPLv3. Exit the app, replace lib/pystray with a compatible modified copy and restart. Modification and reverse engineering for debugging such changes are permitted.
+
 ## 標準ライブラリ（Python Software Foundation）
 
-tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg — PSFライセンス。Python本体は同梱せずPyInstallerで打包する。
+tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg — PSFライセンス。PyInstaller で Python ランタイムを EXE に組み込む。
 
 ## ビルドツール
 

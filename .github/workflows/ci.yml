@@ -23,6 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
+      - run: python -m pytest tests -q
       - run: python scripts/build.py
       - uses: actions/upload-artifact@v4
         with:

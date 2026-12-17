@@ -2,7 +2,11 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+if getattr(sys, "frozen", False):
+    # トレイライブラリは利用者が交換できるように EXE の外に置く
+    sys.path.append(str(Path(sys.executable).parent / "lib"))
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from ft_battery_bridge.__main__ import main
 

@@ -10,7 +10,7 @@
 
 - `%APPDATA%\FTBatteryBridge\settings.json`: 言語、閾値、接続先（ユーザーが手動指定した場合のLAN内IP/ホスト名）、周期設定のみ。秘密情報は含まない
 - `%APPDATA%\FTBatteryBridge\state.json`: 残量取得に成功したLAN内IP（検証済み最終IP）と確認日時。このPCのローカルのみで、外部送信・同期しない
-- Baballonia の `LocalSettings.json` から読むのは `LastOpenedFaceCamera` キーの値だけ。設定全文・認証情報を保存しない
+- Baballonia の `LocalSettings.json` を最大1 MiBまでローカルで解析し、使用するのは `LastOpenedFaceCamera` キーの値だけ。設定全文・認証情報を保存しない
 - バックアップ（将来の許可パッチ用基盤のみ）: `backups/` ローカル。リポジトリに含めない
 
 ## ネットワークアクセス

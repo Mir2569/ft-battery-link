@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import hashlib
+from importlib.metadata import distribution
 import subprocess
 import sys
 import zipfile
@@ -21,19 +22,11 @@ def build() -> tuple[Path, str]:
             sys.executable,
             "-m",
             "PyInstaller",
-            "--onefile",
-            "--windowed",
             "--clean",
             "--noconfirm",
-            "--name",
-            "ft-battery-bridge",
-            "--paths",
-            str(ROOT / "src"),
-            # FWレジストリを同梱（gui.py は package/data/fw_registry.json を読む）
-            "--add-data",
-            f"{ROOT / 'src' / 'ft_battery_bridge' / 'data'};ft_battery_bridge/data",
-            str(ROOT / "run.py"),
+            "ft-battery-bridge.spec",
         ],
+        cwd=ROOT,
         check=True,
     )
     exe = DIST / "ft-battery-bridge.exe"
@@ -41,7 +34,25 @@ def build() -> tuple[Path, str]:
         raise SystemExit("EXEが生成されませんでした")
     zip_path = DIST / "ft-battery-bridge.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(exe, arcname="ft-battery-bridge.exe")
+        z.write(exe, arcname=exe.name)
+        for name in ("LICENSE", "docs/third_party_licenses.md"):
+            z.write(ROOT / name, name)
+        for package in ("pystray", "websockets", "pillow", "six", "pyinstaller"):
+            dist = distribution(package)
+            texts = [p for p in dist.files or () if ".dist-info/" in str(p)
+                     and p.name.upper().startswith(("LICENSE", "COPYING"))]
+            if not texts or (package == "pystray" and
+                             not {"COPYING", "COPYING.LGPL"} <= {p.name for p in texts}):
+                raise RuntimeError(f"{package} のライセンスが不足しています")
+            for p in texts:
+                z.write(dist.locate_file(p), f"licenses/{package}/{p.name}")
+        # 置換用に pystray の未変更ソースを同梱する
+        tray = distribution("pystray")
+        sources = [p for p in tray.files or () if p.parts[0] == "pystray" and p.suffix == ".py"]
+        if not {"__init__.py", "_win32.py", "_base.py"} <= {p.name for p in sources}:
+            raise RuntimeError("トレイ用ソースが不足しています")
+        for p in sources:
+            z.write(tray.locate_file(p), f"lib/{p.as_posix()}")
     sha256 = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     (DIST / "SHA256SUMS.txt").write_text(
         f"{sha256}  ft-battery-bridge.zip\n", encoding="ascii"
