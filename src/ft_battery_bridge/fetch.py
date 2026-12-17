@@ -8,8 +8,7 @@
   （10/8・172.16/12・192.168/16）に全て解決される場合のみ許容する。
   公開IP混在は拒否、ループバックは機器接続先として拒否する
 - 検証済みのIPリテラルへ直接接続し、接続時の再名前解決（DNS再バインディング）を避ける
-- 機器識別: 先頭256バイトに識別マーカー "http://nareface" がない応答は
-  FT機器ページとして認めない（別機器拒否）。ただし「消失」とは断定しない
+- 機器識別は従来のURL、または有効な残量と設定名の組み合わせで行う。
 """
 from __future__ import annotations
 
@@ -17,7 +16,8 @@ import http.client
 import ipaddress
 import socket
 
-from .soc import PREFIX_BYTES
+from .mdns import mdns_full_name
+from .soc import PREFIX_BYTES, extract
 
 USER_AGENT = "ft-battery-bridge/0.1.0 (personal battery display tool)"
 
@@ -29,8 +29,16 @@ LAN_NETWORKS = (
     ipaddress.IPv4Network("192.168.0.0/16"),
 )
 
-# 実測の機器ページに存在する識別マーカー（2026-12-17）
+# 従来の機器識別マーカー
 DEVICE_MARKER = b"http://nareface"
+
+
+def _is_device_page(data: bytes) -> bool:
+    if DEVICE_MARKER in data:
+        return True
+    # 空文字は設定解除を示す。設定名の欠落とは区別し、名前解決は行わない。
+    soc, _, name = extract(data, strict=True)
+    return soc is not None and (name == "" or bool(mdns_full_name(name)))
 
 
 class FetchError(Exception):
@@ -99,7 +107,7 @@ def fetch_prefix_with_ip(
             # 3xx（リダイレクト）も失敗扱い。別の機器照会にしない。
             raise FetchError(f"HTTPステータス {resp.status}（200のみ許容）")
         data = resp.read(prefix_bytes)
-        if require_marker and DEVICE_MARKER not in data:
+        if require_marker and not _is_device_page(data):
             raise FetchError("機器識別マーカーなし（FT機器ページとは確認できません。消失は断定しません）")
         return data, ip
     except (OSError, http.client.HTTPException) as exc:
