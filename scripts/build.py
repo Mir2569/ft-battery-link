@@ -29,6 +29,9 @@ def build() -> tuple[Path, str]:
             "ft-battery-bridge",
             "--paths",
             str(ROOT / "src"),
+            # FWレジストリを同梱（gui.py は package/data/fw_registry.json を読む）
+            "--add-data",
+            f"{ROOT / 'src' / 'ft_battery_bridge' / 'data'};ft_battery_bridge/data",
             str(ROOT / "run.py"),
         ],
         check=True,

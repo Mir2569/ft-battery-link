@@ -78,11 +78,20 @@ def load_registry(path: Path) -> list[RegistryEntry]:
 
 
 def _source_is_official(url: str) -> bool:
+    """https のみ。ユーザー情報・非443ポートを拒否。ホストは許可リスト完全一致
+    （fakeexample.com のような接尾辞偽装を通さない）。"""
     try:
         parts = urlsplit(url)
+        port = parts.port
     except ValueError:
         return False
-    return parts.scheme in ("http", "https") and parts.hostname in OFFICIAL_HOSTS
+    if parts.scheme != "https":
+        return False
+    if parts.username or parts.password:
+        return False
+    if port is not None and port != 443:
+        return False
+    return parts.hostname in OFFICIAL_HOSTS
 
 
 def _parse_verified_at(text: str) -> datetime | None:
@@ -90,6 +99,17 @@ def _parse_verified_at(text: str) -> datetime | None:
         return datetime.fromisoformat(text)
     except ValueError:
         return None
+
+
+def _age_days(verified: datetime, now: datetime) -> float | None:
+    """経過日数。未来日時は None（確認不可）。timezone混在は比較不能として None。"""
+    try:
+        age = now - verified
+    except TypeError:
+        return None
+    if age.total_seconds() < 0:
+        return None  # 未来の検証日時
+    return age.total_seconds() / 86400
 
 
 def check_firmware(
@@ -109,6 +129,9 @@ def check_firmware(
     candidates = [e for e in entries if e.device == device]
     if not candidates:
         return FwResult(STATE_CANNOT_VERIFY, current_version, reason="該当機器の登録なし")
+    if len({e.version for e in candidates}) > 1:
+        # 同一機器に矛盾する複数登録は安全側に確認不可
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="登録情報が矛盾（複数版）")
 
     entry = candidates[-1]  # 最新登録を採用
     if not _source_is_official(entry.source_url):
@@ -118,7 +141,10 @@ def check_firmware(
     verified = _parse_verified_at(entry.verified_at)
     if verified is None:
         return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未知形式")
-    if now - verified > timedelta(days=max_age_days):
+    age = _age_days(verified, now)
+    if age is None:
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未来または比較不能")
+    if age > max_age_days:
         return FwResult(
             STATE_CANNOT_VERIFY, current_version, reason="確認情報が古い",
             latest=entry.version, verified_at=entry.verified_at, source_url=entry.source_url,

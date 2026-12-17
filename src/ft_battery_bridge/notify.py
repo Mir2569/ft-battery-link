@@ -34,8 +34,11 @@ class ThresholdNotifier:
     def resume(self) -> None:
         self.paused = False
 
-    def on_sample(self, soc: int) -> int | None:
+    def on_sample(self, soc: int | None) -> int | None:
         """このサンプルで通知すべき段階を返す（通知なしは None）。"""
+        if soc is None:
+            # 不明サンプル（失効・未取得）では発火しない
+            return None
         if soc >= self.reenable_at:
             self._fired.clear()
             return None
@@ -58,3 +61,47 @@ class ThresholdNotifier:
     def reset(self) -> None:
         """全段階の fired 記録を消去（再有効化と同じ）。"""
         self._fired.clear()
+
+
+class SettingsNameNotifier:
+    """FW版の変更前後で設定名(MDNS)が空または変更されたら一度だけ通知する。
+
+    - 版が both 既知で異なる → FW変更と判定
+    - そのとき設定名が空・マーカー欠落・前回から変更 → 復旧案内を1回通知
+    - 同じ (新版, 新名) の組み合わせでは再通知しない
+    - 設定名欠落・取得失敗を「消失」と断定しない（案内のみ）
+    """
+
+    def __init__(self) -> None:
+        self._prev_version: str | None = None
+        self._prev_name: str | None = None
+        self._notified_key: tuple[str, str | None] | None = None
+
+    def on_sample(self, version: str | None, name: str | None) -> bool:
+        """通知すべきなら True（name: マーカー欠落=None、空名=""）。"""
+        if version is None:
+            # 版不明のサンプルではFW変更判定しない（名前は記録のみ更新）
+            if name is not None:
+                self._prev_name = name
+            return False
+
+        changed = self._prev_version is not None and version != self._prev_version
+        notify = False
+        if changed:
+            name_empty = name is None or name == ""
+            name_changed = self._prev_name is not None and name != self._prev_name
+            if (name_empty or name_changed) and self._notified_key != (version, name):
+                notify = True
+                self._notified_key = (version, name)
+        if name is None or name == "":
+            # 空名・欠落は次回変更判定の「前回名」として保持しない
+            self._prev_name = None if name == "" else self._prev_name
+        elif name:
+            self._prev_name = name
+        self._prev_version = version
+        return notify
+
+    def reset(self) -> None:
+        self._prev_version = None
+        self._prev_name = None
+        self._notified_key = None

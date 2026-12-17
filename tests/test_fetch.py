@@ -4,6 +4,8 @@ import pytest
 
 from ft_battery_bridge import fetch
 
+PAGE = b'<html><script>window.__SOC=99; http://nareface</script>'
+
 
 class FakeResponse:
     def __init__(self, status: int, body: bytes):
@@ -19,9 +21,11 @@ class FakeResponse:
 class FakeConnection:
     last_response: FakeResponse | None = None
     requests: list[tuple] = []
+    seen_hosts: list[str] = []
 
     def __init__(self, host, port, timeout=None):
         self.host, self.port, self.timeout = host, port, timeout
+        FakeConnection.seen_hosts.append(host)
 
     def request(self, method, path, headers=None):
         FakeConnection.requests.append((method, path, headers))
@@ -36,52 +40,98 @@ class FakeConnection:
 
 @pytest.fixture
 def fake_dns(monkeypatch):
-    def set(ip: str | None):
-        def gethostbyname(host):
-            if ip is None:
+    """getaddrinfo を偽装。ips=None で解決失敗、混在候補も模拟できる。"""
+
+    def set(ips: list[str] | None):
+        def getaddrinfo(host, port, *args, **kwargs):
+            if ips is None:
                 raise socket.gaierror("dns fail")
-            return ip
-        monkeypatch.setattr(socket, "gethostbyname", gethostbyname)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0)) for ip in ips]
+
+        monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
     return set
 
 
-def test_resolve_is_lan(fake_dns):
-    fake_dns("192.168.0.7")
-    assert fetch.resolve_is_lan("cam.local") is True
-    fake_dns("127.0.0.1")
-    assert fetch.resolve_is_lan("localhost") is True
-    fake_dns("8.8.8.8")
-    assert fetch.resolve_is_lan("example.com") is False
+def test_resolve_lan_ip(fake_dns):
+    fake_dns(["192.168.0.7"])
+    assert fetch.resolve_lan_ip("cam.local") == "192.168.0.7"
+    fake_dns(["10.1.2.3"])
+    assert fetch.resolve_lan_ip("cam.local") == "10.1.2.3"
+    fake_dns(["172.20.0.5"])
+    assert fetch.resolve_lan_ip("cam.local") == "172.20.0.5"
+
+
+def test_resolve_rejects_loopback(fake_dns):
+    # 機器接続先としてループバックは拒否（D10）
+    fake_dns(["127.0.0.1"])
+    assert fetch.resolve_lan_ip("localhost") is None
+
+
+def test_resolve_rejects_public_and_mixed(fake_dns):
+    fake_dns(["93.184.216.34"])
+    assert fetch.resolve_lan_ip("example.com") is None
+    # LANと公開IPの同時解決は安全側に拒否（D09）
+    fake_dns(["192.168.0.7", "8.8.8.8"])
+    assert fetch.resolve_lan_ip("cam.local") is None
+
+
+def test_resolve_rejects_special_addresses(fake_dns):
+    fake_dns(["169.254.169.254"])  # リンクローカル
+    assert fetch.resolve_lan_ip("cam.local") is None
     fake_dns(None)
-    assert fetch.resolve_is_lan("nowhere") is False
+    assert fetch.resolve_lan_ip("nowhere") is None
 
 
 def test_fetch_prefix_lan_ok(fake_dns, monkeypatch):
-    fake_dns("192.168.0.7")
-    FakeConnection.last_response = FakeResponse(200, b"window.__SOC=99;" * 100)
+    fake_dns(["192.168.0.7"])
+    FakeConnection.last_response = FakeResponse(200, PAGE * 40)
     FakeConnection.requests = []
+    FakeConnection.seen_hosts = []
     monkeypatch.setattr(fetch.http.client, "HTTPConnection", FakeConnection)
     data = fetch.fetch_prefix("cam.local", 80, prefix_bytes=256)
     assert len(data) == 256  # 先頭のみ読む
     assert FakeConnection.requests[0][:2] == ("GET", "/")
+    # 検証済みIPリテラルへ直結（接続時の再名前解決をしない）
+    assert FakeConnection.seen_hosts == ["192.168.0.7"]
 
 
 def test_fetch_prefix_rejects_public_host(fake_dns):
-    fake_dns("93.184.216.34")
+    fake_dns(["93.184.216.34"])
     with pytest.raises(fetch.FetchError):
         fetch.fetch_prefix("example.com", 80)
 
 
+def test_fetch_prefix_port_range(fake_dns):
+    fake_dns(["192.168.0.7"])
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("cam.local", 0)
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("cam.local", 65536)
+
+
 def test_fetch_prefix_redirect_not_followed(fake_dns, monkeypatch):
-    fake_dns("192.168.0.7")
+    fake_dns(["192.168.0.7"])
     FakeConnection.last_response = FakeResponse(302, b"Location: http://other")
     monkeypatch.setattr(fetch.http.client, "HTTPConnection", FakeConnection)
     with pytest.raises(fetch.FetchError):
         fetch.fetch_prefix("cam.local", 80)
 
 
+def test_fetch_prefix_marker_missing_rejects_other_device(fake_dns, monkeypatch):
+    # 識別マーカー-lessのLAN内HTTPサーバーは別機器として拒否（D15）
+    fake_dns(["192.168.0.9"])
+    FakeConnection.last_response = FakeResponse(200, b"<html>other device window.__SOC=50;</html>")
+    monkeypatch.setattr(fetch.http.client, "HTTPConnection", FakeConnection)
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("other.local", 80)
+    # 明示無効化（診断用）ではマーカーなしでも取得する
+    data = fetch.fetch_prefix("other.local", 80, require_marker=False)
+    assert b"window.__SOC=50;" in data
+
+
 def test_fetch_prefix_connection_error(fake_dns, monkeypatch):
-    fake_dns("192.168.0.7")
+    fake_dns(["192.168.0.7"])
 
     class refusing:
         def __init__(self, *a, **k):

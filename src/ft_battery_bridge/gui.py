@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import threading
 import time
+import webbrowser
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
@@ -15,7 +17,17 @@ import tkinter as tk
 from tkinter import ttk
 
 from .config import Settings, save_settings
-from .engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED, STATE_OK, STATE_UNSET
+from .engine import (
+    BatteryMonitor,
+    BatterySnapshot,
+    IP_MATCH,
+    IP_MISMATCH,
+    IP_UNKNOWN,
+    STATE_EXPIRED,
+    STATE_FAILED,
+    STATE_OK,
+    STATE_UNSET,
+)
 from .fw import check_firmware, STATE_VERIFIED
 from .i18n import t
 from .notify import ThresholdNotifier
@@ -72,43 +84,60 @@ class App:
         tk.Label(self.root, text=wrist).grid(row=2, column=2, **pad)
 
         self.updated_label = tk.Label(self.root, text=t(lang, "last_update") + ": -")
-        self.updated_label.grid(row=3, column=0, columnspan=3, **pad)
+        self.updated_label.grid(row=3, column=0, **pad)
+        # MDNS設定名と名前解決結果は別々に表示（①）
+        self.mdns_name_label = tk.Label(self.root, text=t(lang, "mdns_name") + ": -")
+        self.mdns_name_label.grid(row=3, column=1, **pad)
+        self.mdns_resolve_label = tk.Label(self.root, text=t(lang, "mdns_resolve_none"))
+        self.mdns_resolve_label.grid(row=3, column=2, **pad)
+
+        # IP一致状態と検証済みIP（ローカルのみ記憶。②）
+        self.ip_match_label = tk.Label(self.root, text=t(lang, "ip_unknown"))
+        self.ip_match_label.grid(row=4, column=0, **pad)
+        self.verified_ip_label = tk.Label(self.root, text=t(lang, "verified_ip") + ": -")
+        self.verified_ip_label.grid(row=4, column=1, **pad)
+        # 検証済みIPで本体設定画面を開くボタン（④。LAN内 GET / のみ）
+        self.settings_button = tk.Button(
+            self.root, text=t(lang, "button_open_settings"), command=self.open_settings,
+            state=tk.DISABLED,
+        )
+        self.settings_button.grid(row=4, column=2, **pad)
 
         self.fw_current = tk.Label(self.root, text=t(lang, "fw_current") + ": -")
-        self.fw_current.grid(row=4, column=0, **pad)
+        self.fw_current.grid(row=5, column=0, **pad)
         self.fw_latest = tk.Label(self.root, text=t(lang, "fw_latest") + ": -")
-        self.fw_latest.grid(row=4, column=1, **pad)
+        self.fw_latest.grid(row=5, column=1, **pad)
         self.fw_verified = tk.Label(self.root, text=t(lang, "fw_verified_at") + ": -")
-        self.fw_verified.grid(row=4, column=2, **pad)
+        self.fw_verified.grid(row=5, column=2, **pad)
 
         tk.Button(self.root, text=t(lang, "button_conn_test"), command=self.test_connection).grid(
-            row=5, column=0, **pad
+            row=6, column=0, **pad
         )
         tk.Button(self.root, text=t(lang, "button_notify_test"), command=self.test_notification).grid(
-            row=5, column=1, **pad
+            row=6, column=1, **pad
         )
         tk.Button(self.root, text=t(lang, "button_fw_check"), command=self.fw_check).grid(
-            row=5, column=2, **pad
+            row=6, column=2, **pad
         )
 
         self.threshold_var = tk.StringVar(value=", ".join(str(x) for x in self.settings.thresholds))
-        tk.Label(self.root, text=t(lang, "thresholds")).grid(row=6, column=0, **pad)
-        tk.Entry(self.root, textvariable=self.threshold_var, width=12).grid(row=6, column=1, **pad)
+        tk.Label(self.root, text=t(lang, "thresholds")).grid(row=7, column=0, **pad)
+        tk.Entry(self.root, textvariable=self.threshold_var, width=12).grid(row=7, column=1, **pad)
 
         self.auto_start_var = tk.BooleanVar(value=self.settings.auto_start)
         tk.Checkbutton(self.root, text=t(lang, "auto_start"), variable=self.auto_start_var).grid(
-            row=7, column=0, **pad
+            row=8, column=0, **pad
         )
         self.fw_auto_var = tk.BooleanVar(value=self.settings.fw_auto_check)
         tk.Checkbutton(self.root, text=t(lang, "fw_auto_check"), variable=self.fw_auto_var).grid(
-            row=7, column=1, **pad
+            row=8, column=1, **pad
         )
         tk.Button(self.root, text=t(lang, "settings_saved"), command=self.save).grid(
-            row=7, column=2, **pad
+            row=8, column=2, **pad
         )
 
         self.status_line = tk.Label(self.root, text="")
-        self.status_line.grid(row=8, column=0, columnspan=3, **pad)
+        self.status_line.grid(row=9, column=0, columnspan=3, **pad)
 
     # --- 背景スレッド ---
     def _poller(self) -> None:
@@ -119,6 +148,8 @@ class App:
             if snap.notification_level is not None:
                 lang = self.settings.language
                 self.ws.send_notification(t(lang, "notify_battery_low", level=snap.notification_level))
+            if snap.settings_alert:  # FW更新+設定名空/変更は1回だけ復旧案内（⑤）
+                self.ws.send_notification(t(self.settings.language, "notify_settings_name_changed"))
             time.sleep(1)
 
     def _on_ws_status(self, running: bool) -> None:
@@ -156,6 +187,31 @@ class App:
                     text=t(lang, "last_update") + ": "
                     + datetime.now().strftime("%H:%M:%S")
                 )
+            # MDNS設定名・名前解決・IP一致を別々に更新（失敗は消失と断定しない）
+            if snap.mdns_name is None:
+                self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + t(lang, "mdns_name_missing"))
+            elif snap.mdns_name == "":
+                self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + t(lang, "mdns_name_empty"))
+            else:
+                self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + snap.mdns_name)
+            if snap.mdns_name is None:
+                self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_none"))
+            elif snap.resolved_ip:
+                self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_ok", ip=snap.resolved_ip))
+            else:
+                self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_failed"))
+            ip_text = {
+                IP_MATCH: t(lang, "ip_match"),
+                IP_MISMATCH: t(lang, "ip_mismatch"),
+                IP_UNKNOWN: t(lang, "ip_unknown"),
+            }[snap.ip_match]
+            self.ip_match_label.config(text=ip_text)
+            self.verified_ip_label.config(
+                text=t(lang, "verified_ip") + ": " + (snap.verified_ip or "-")
+            )
+            self.settings_button.config(
+                state=tk.NORMAL if snap.verified_ip else tk.DISABLED
+            )
         self.ws_label.config(
             text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
         )
@@ -187,6 +243,19 @@ class App:
             text=t(lang, "xsoverlay_running" if ok else "xsoverlay_stopped")
         )
 
+    def open_settings(self) -> None:
+        """検証済みIPの本体設定画面（機器ルートページ）を開く。/ota は使わない。"""
+        lang = self.settings.language
+        with self._snap_lock:
+            snap = self._snapshot
+        ip = snap.verified_ip if snap else None
+        if not ip:
+            self.status_line.config(text=t(lang, "settings_no_verified"))
+            return
+        url = f"http://{ip}:{self.settings.device_port}/"
+        if not webbrowser.open(url):
+            self.status_line.config(text=t(lang, "settings_no_verified"))
+
     def fw_check(self) -> None:
         lang = self.settings.language
         with self._snap_lock:
@@ -210,15 +279,15 @@ class App:
             thresholds = [int(x.strip()) for x in self.threshold_var.value.split(",") if x.strip()]
         except ValueError:
             thresholds = self.settings.thresholds
-        s = Settings(
-            language=lang,
-            thresholds=thresholds,
-            auto_start=self.auto_start_var.get(),
-            fw_auto_check=self.fw_auto_var.get(),
-            device_host=self.settings.device_host,
-            device_port=self.settings.device_port,
-            fw_registry_path=self.settings.fw_registry_path,
-        )
+        # GUIで変更していない設定項目（周期・検出・WS URL等）を保持する
+        s = Settings(**{
+            **asdict(self.settings),
+            "language": lang,
+            "thresholds": thresholds,
+            "auto_start": self.auto_start_var.get(),
+            "fw_auto_check": self.fw_auto_var.get(),
+        })
+        self.settings = s
         path = save_settings(s)
         from .auto_start import disable, enable
 
@@ -258,7 +327,8 @@ class App:
             self.root.after(0, self.root.quit)
 
         menu = pystray.Menu(
-            pystray.MenuItem(lambda item: item.title, open_icon),
+            # MenuItem に title 属性は無い。表示文字は固定文字列（アプリ名）を使う
+            pystray.MenuItem(t(self.settings.language, "app_title"), open_icon),
             pystray.MenuItem("Quit", quit_icon),
         )
         tray = pystray.Icon("ftbattery", image, t(self.settings.language, "app_title"), menu)

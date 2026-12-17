@@ -5,7 +5,7 @@ a = Analysis(
     ['E:/GitHub/ft-battery-bridge/run.py'],
     pathex=['E:/GitHub/ft-battery-bridge/src'],
     binaries=[],
-    datas=[],
+    datas=[('E:/GitHub/ft-battery-bridge/src/ft_battery_bridge/data', 'ft_battery_bridge/data')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

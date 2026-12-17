@@ -1,11 +1,13 @@
-"""機器ルートページ先頭からの残量・版の独立抽出。
+"""機器ルートページ先頭からの残量・版・設定名(MDNS)の独立抽出。
 
 2026-12-17 実測で先頭256バイト内に window.__SOC=99 と
-window.__VER="1.0.4c" が存在する。両マーカーを同一GETの先頭から
+window.__VER="1.0.4c" が存在する。各マーカーを同一GETの先頭から
 独立に抽出し、版が欠落しても残量を表示できること。
 
 - SOC は 0〜100 の整数のみ受け入れる
 - 範囲外・非整数・欠落は None（不正値は表示しない）
+- MDNS 設定名は文字列として抽出。マーカー欠落と空文字を区別する
+  （欠落=None、空文字=""）。取得失敗や未対応を「消失」と断定しない
 """
 from __future__ import annotations
 
@@ -15,6 +17,7 @@ PREFIX_BYTES = 256
 
 _SOC_RE = re.compile(r"window\.__SOC\s*=\s*(\d+)")
 _VER_RE = re.compile(r'window\.__VER\s*=\s*"([^"]+)"')
+_MDNS_RE = re.compile(r'window\.__MDNS\s*=\s*"([^"]*)"')
 
 
 def validate_soc(value: int) -> int | None:
@@ -24,8 +27,12 @@ def validate_soc(value: int) -> int | None:
     return None
 
 
-def extract(data: bytes) -> tuple[int | None, str | None]:
-    """先頭部分のバイト列から (残量, 版) を抽出。欠落は None。"""
+def extract(data: bytes) -> tuple[int | None, str | None, str | None]:
+    """先頭部分のバイト列から (残量, 版, MDNS設定名) を抽出。
+
+    MDNS設定名: マーカー欠落は None、空文字の名前は "" を返す
+    （欠落と「名前が空」は状態が異なるため区別する）。
+    """
     text = data.decode("utf-8", errors="replace")
 
     soc: int | None = None
@@ -38,4 +45,9 @@ def extract(data: bytes) -> tuple[int | None, str | None]:
     if mv:
         ver = mv.group(1)
 
-    return soc, ver
+    mdns: str | None = None
+    mm = _MDNS_RE.search(text)
+    if mm:
+        mdns = mm.group(1)
+
+    return soc, ver, mdns
