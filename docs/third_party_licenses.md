@@ -20,6 +20,12 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 - pyinstaller-hooks-contrib / altgraph / pefile / pywin32-ctypes: ビルド時のみ。各パッケージ同梱ライセンスに従う
 - pytest / Pygments / pluggy 等: 開発時のみ
 
+## 参照する外部アプリ（同梱しない）
+
+- Baballonia: "Babble Software Distribution License 1.0"（Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC、SPDX NOASSERTION、非商業制限あり）。本アプリはコード・ファイル転用せず、ユーザー自身のPC上の設定ファイル `LocalSettings.json` の読み取りのみ（根拠: docs/investigation.md §3）。
+- XSOverlay: Steam購入アプリ。改変・パッチは Steam Subscriber Agreement により Valve の書面同意が必要（根拠: docs/investigation.md §2）。本アプリは公式WebSocket APIのみ使用し、改変しない。
+- NareFace / NareMotion: 機器・公式サイト。出典URLのみ引用し、資産転用なし。
+
 ## 商標・第三者資産
 
 NareMotion・Baballonia・NareFace・XSOverlay のロゴやファイルは無許諾転用しない。本リポジトリは自作コードとテキストのみを含む。
