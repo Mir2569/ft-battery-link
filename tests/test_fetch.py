@@ -130,6 +130,44 @@ def test_fetch_prefix_marker_missing_rejects_other_device(fake_dns, monkeypatch)
     assert b"window.__SOC=50;" in data
 
 
+@pytest.mark.parametrize("page,expected", [
+    (b'<script>window.__SOC=42;window.__MDNS="sample";</script>', 42),
+    (b'window.__MDNS = ""; window.__SOC = 0;', 0),
+    (b'window.__VER="1.2.3";window.__SOC=100;window.__MDNS="cam.local";', 100),
+    (b'<SCRIPT>window.__MDNS="cam";window.__SOC=7</SCRIPT>', 7),
+    (b'otherwindow.__SOC=9;window.__SOC=31;window.__MDNS="cam"</script>', 31),
+    (b'window.__SOC=43;http://nareface', 43),
+])
+def test_device_prefix(fake_dns, monkeypatch, page, expected):
+    from ft_battery_bridge.engine import BatteryMonitor
+
+    fake_dns(["10.0.0.7"])
+    response = FakeResponse(200, page)
+    FakeConnection.last_response = response
+    monkeypatch.setattr(fetch.http.client, "HTTPConnection", FakeConnection)
+    snap = BatteryMonitor(host="cam.local", mdns_resolve=lambda _: None).tick()
+    assert snap.soc == expected and snap.verified_ip == "10.0.0.7"
+    assert response.read_sizes == [256]
+
+
+@pytest.mark.parametrize("page", [
+    b'window.__SOC=42;window.__VER="1.2.3";',
+    b'window.__SOC=42;window.__MDNS="cam',
+    b'window.__SOC=42;window.__MDNS="cam..local";',
+    b'window.__SOC=42;window.__MDNS="cam"+suffix;',
+    b'window.__SOC=101;window.__MDNS="cam";',
+    b'window.__SOC=1+2;window.__MDNS="cam";',
+    b'otherwindow.__SOC=7;window.__MDNS="cam";',
+    b'window.__MDNS="cam";'.ljust(242) + b'window.__SOC=99;',
+])
+def test_incomplete_device_prefix(fake_dns, monkeypatch, page):
+    fake_dns(["10.0.0.7"])
+    FakeConnection.last_response = FakeResponse(200, page)
+    monkeypatch.setattr(fetch.http.client, "HTTPConnection", FakeConnection)
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("cam.local")
+
+
 def test_fetch_prefix_connection_error(fake_dns, monkeypatch):
     fake_dns(["192.168.0.7"])
 

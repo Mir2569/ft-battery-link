@@ -22,6 +22,17 @@ _VER_RE = re.compile(r'window\.__VER\s*=\s*"([^"]+)"')
 _MDNS_RE = re.compile(r'window\.__MDNS\s*=\s*"([^"]*)"')
 
 
+def _assignment(pattern: re.Pattern, text: str, strict: bool) -> re.Match | None:
+    # 識別と表示で同じ代入を優先し、別の識別子に含まれた名前を読み飛ばす。
+    for match in pattern.finditer(text):
+        before = text[:match.start()].rstrip()
+        after = text[match.end():].lstrip().lower()
+        if (not before or before.endswith((">", ";", "{"))) and after.startswith((";", "</script>")):
+            return match
+    # 従来形式では区切りが読み取り範囲に収まらない場合も抽出する。
+    return None if strict else pattern.search(text)
+
+
 def validate_soc(value: int) -> int | None:
     """0〜100 の整数のみ返す。それ以外は None。"""
     if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100:
@@ -29,16 +40,17 @@ def validate_soc(value: int) -> int | None:
     return None
 
 
-def extract(data: bytes) -> tuple[int | None, str | None, str | None]:
+def extract(data: bytes, *, strict: bool = False) -> tuple[int | None, str | None, str | None]:
     """先頭部分のバイト列から (残量, 版, MDNS設定名) を抽出。
 
     MDNS設定名: マーカー欠落は None、空文字の名前は "" を返す
     （欠落と「名前が空」は状態が異なるため区別する）。
     """
+    # URLのない応答を識別するときは、識別子の一部や途中で切れた式を除く。
     text = data.decode("utf-8", errors="replace")
 
     soc: int | None = None
-    m = _SOC_RE.search(text)
+    m = _assignment(_SOC_RE, text, strict)
     # 取得上限で数字が終わる場合は、次の桁があるか確認できない。
     if m and not (len(data) == PREFIX_BYTES and m.end(1) == len(text)):
         soc = validate_soc(int(m.group(1)))
@@ -49,7 +61,7 @@ def extract(data: bytes) -> tuple[int | None, str | None, str | None]:
         ver = mv.group(1)
 
     mdns: str | None = None
-    mm = _MDNS_RE.search(text)
+    mm = _assignment(_MDNS_RE, text, strict)
     if mm:
         mdns = mm.group(1)
 
