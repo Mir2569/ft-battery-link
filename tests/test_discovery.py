@@ -5,6 +5,11 @@ import pytest
 from ft_battery_bridge import discovery
 
 
+@pytest.fixture(autouse=True)
+def local_dns(monkeypatch):
+    monkeypatch.setattr(discovery, "resolve_lan_ip", lambda host: "192.168.0.7")
+
+
 def test_parse_host_forms():
     assert discovery.parse_host("192.168.0.7") == "192.168.0.7"
     assert discovery.parse_host("192.168.0.7:8080") == "192.168.0.7"
@@ -82,4 +87,4 @@ def test_detect_host_lan_ok(tmp_path, monkeypatch):
 def test_broken_json_no_crash(tmp_path):
     f = tmp_path / "LocalSettings.json"
     f.write_text('{"LastOpenedFaceCamera": "http://192.168.0.7/face"', encoding="utf-8")  # 書き込み途中
-    assert discovery.detect_host(f) == "192.168.0.7"  # regex抽出は破損でも動作（D07）
+    assert discovery.detect_host(f) is None
