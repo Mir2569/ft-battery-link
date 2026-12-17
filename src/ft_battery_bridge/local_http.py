@@ -143,6 +143,8 @@ class _LocalBatteryHandler(BaseHTTPRequestHandler):
             return
         soc = self.server.owner._read_soc()  # type: ignore[attr-defined]
         body = json.dumps(soc).encode("ascii")
+        # クライアントが応答を受け取る前に記録を確定し、直後の status() 参照との競合を防ぐ
+        self.server.owner._record_read()  # type: ignore[attr-defined]
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
@@ -151,7 +153,6 @@ class _LocalBatteryHandler(BaseHTTPRequestHandler):
             self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
-        self.server.owner._record_read()  # type: ignore[attr-defined]
 
     def _method_not_allowed(self) -> None:
         ok, _ = self._validate_request()

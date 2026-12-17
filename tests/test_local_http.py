@@ -234,13 +234,34 @@ def test_lifecycle_port_release_and_conflict():
 
     srv.stop()
     assert srv.status(now[0]) == HTTP_DISABLED
+    assert srv.running is False
 
-    # 停止後に同じポートを占有し、解放済み確認＋競合状態を検証する
+    # 停止後は接続拒否になる（待受終了）
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        assert probe.connect_ex(("127.0.0.1", port)) != 0
+    finally:
+        probe.close()
+
+    # 未使用セッションの stop() 直後は TIME_WAIT なしで同ポートへ再バインド可能（OSへの即解放）
+    idle_srv = LocalBatteryServer(lambda: 55, port=0, clock=lambda: now[0])
+    assert idle_srv.start() is True
+    idle_port = idle_srv.bound_port
+    assert idle_port is not None
+    idle_srv.stop()
+    rebind = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        rebind.bind(("127.0.0.1", idle_port))
+    finally:
+        rebind.close()
+
+    # 別ソケットが占有中のポートでは HTTP_CONFLICT となり、通常の監視と通知は継続する
     occupier = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        occupier.bind(("127.0.0.1", port))
+        occupier.bind(("127.0.0.1", 0))
         occupier.listen(1)
-        conflict_srv = LocalBatteryServer(lambda: 55, port=port, clock=lambda: now[0])
+        conflict_port = occupier.getsockname()[1]
+        conflict_srv = LocalBatteryServer(lambda: 55, port=conflict_port, clock=lambda: now[0])
         assert conflict_srv.start() is False
         assert conflict_srv.status(now[0]) == HTTP_CONFLICT
 
