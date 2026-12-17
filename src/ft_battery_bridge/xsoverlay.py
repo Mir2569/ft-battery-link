@@ -14,6 +14,8 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+
+from .config import _is_loopback_ws_url
 from typing import Any
 
 
@@ -61,6 +63,8 @@ class XSOverlayClient:
         reconnect_interval: float = 10.0,
         on_status=None,
     ) -> None:
+        if not _is_loopback_ws_url(url):
+            raise ValueError("ループバック接続のみ使用できます")
         self.url = url
         self.sender = sender
         self.reconnect_interval = reconnect_interval
@@ -122,9 +126,14 @@ class XSOverlayClient:
     async def _connect_forever(self) -> None:
         import websockets
 
+        class LocalConnection(websockets.connect):
+            def process_redirect(self, exc):
+                # ローカル接続から別のホストへの転送を禁止する
+                return exc
+
         while not self._stop.is_set():
             try:
-                async with websockets.connect(self.url) as ws:
+                async with LocalConnection(self.url, proxy=None, close_timeout=0.5) as ws:
                     with self._lock:
                         self._ws = ws
                     self._set_connected(True)

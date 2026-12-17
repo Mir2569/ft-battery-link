@@ -14,7 +14,7 @@
 
 SendNotification の jsonData 全フィールド（原文表より）: title, content, timeout, height, opacity, volume, audioPath, icon, useBase64Icon, sourceApp, type。すべて optional。
 - 無音通知: audioPath 原文 "Empty is silent." → 空文字で無音（本アプリは使用）
-- notificationID は資料に記載なし（IDによる置き換え机制は確認できない）
+- notificationID は資料に記載なし（IDによる置き換えの仕組みは確認できない）
 
 ### 電池一覧へのカスタム追加
 
@@ -22,7 +22,7 @@ SendNotification の jsonData 全フィールド（原文表より）: title, co
 - commands/settings ページ: 電池表示を有効化/カスタム追加する internalName は記載なし。
 - events ページ: DeviceInformation 購読は読み取りのみ。カスタム電池登録イベントなし。
 - **判断**: 公式 WebSocket API で手首の既存電池一覧に FT と残量を追加する手段は存在しない。
-- 独立パネルや通知だけでは仕様上の達成扱いにしない（DEVELOPMENT.local.md 仕様）。
+- 独立パネルや通知だけでは仕様上の達成扱いにしない。
 
 ### 保留判定
 
@@ -54,7 +54,7 @@ English:
 - 掲載製品名: "NARE FACIAL TRACKER" / "NARE TRACKER LR"。サイト内に "NareFace"・"Baballonia" の語は確認できなかった。
 - 原文: "Firmware updates and news are announced on Discord first."
 - 公式Discord招待: https://discord.gg/yKf9C8JRHh
-- FW更新手順動画: https://www.youtube.com/watch?v/OuNxaEXJcgg
+- FW更新手順動画: https://www.youtube.com/watch?v=OuNxaEXJcgg
 - 商標・利用条件・著作権の明示文はページ内で確認できなかった。
 - **最新版FWを機械可読で公開する公式API・公開ページは確認できない**（Discord先行告知のみ）。
 - **判断**: 出典確認済みレジストリ（`src/ft_battery_bridge/data/fw_registry.json`）は公式根拠がないため**空で維持**し、アプリは「確認できません」を表示する。1.0.4c を公式根拠なしに最新版として登録しない。
@@ -65,7 +65,7 @@ English:
 
 - ライセンス: リポジトリ `LICENSE` の原文は "Babble Software Distribution License 1.0, Version 1.0, January 2025"、"Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC"。GitHub の license 検出は SPDX "NOASSERTION"（ custom ライセンス）。
 - 原文（§10(a)(5)）: "You may not re-license or dual-license the Work or Derivative Works to allow commercial use. Any attempt to do so is null and void." — 非商業制限のあるカスタムライセンス。
-- 本リポジトリは Baballonia のコード・ファイル的同梱転用を一切行わない。
+- 本リポジトリは Baballonia のコード・ファイルの同梱や転用を一切行わない。
 - 検出経路の一次資料: リポジトリ内の `src/Baballonia/LocalSettings.json`（https://raw.githubusercontent.com/Project-Babble/Baballonia/main/src/Baballonia/LocalSettings.json）に `LastOpenedFaceCamera`（文字列。リポジトリ同梱サンプル値は空文字）が存在。OSCAddress "127.0.0.1"、OSCInPort 8889、OSCOutPort 8888、FaceCamera{Camera:2}。認証情報類のキーはなし。
 - Baballonia に HTTP `/face` エンドポイントの documentation は確認できなかった。
 - **判断**: 設定ファイル `LocalSettings.json` の `LastOpenedFaceCamera`（カメラURL "http://<host>/face" 形式）からホストのみ抽出する方式が一次資料裏付けのある主経路。2026-12-17 に実装済み（`discovery.py`）。一次資料未確認の HTTP `/face` JSON 要求は廃止した。LAN外解決されるホスト・認証情報入りURL・Windowsデバイスパスは検出結果として拒否する。

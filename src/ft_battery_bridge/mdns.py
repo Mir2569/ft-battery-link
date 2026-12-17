@@ -33,9 +33,8 @@ def mdns_full_name(name: str) -> str:
         return ""
     if not all(_LABEL_RE.fullmatch(label) for label in n.split(".")):
         return ""
-    if n.endswith(".local"):
-        return n
-    return f"{n}.local"
+    full = n if n.endswith(".local") else f"{n}.local"
+    return full if len(full) <= 253 else ""
 
 
 def resolve_name(name: str) -> str | None:

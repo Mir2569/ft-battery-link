@@ -41,7 +41,7 @@ def load_verified_ip(path: Path | None = None) -> str | None:
     path = path or state_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(data, dict):
         return None

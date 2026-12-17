@@ -11,12 +11,13 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 ## Features
 
-- Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). Full settings, video, and credentials are never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
+- Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). JSON files up to 1 MiB are parsed locally. Full settings and credentials are never stored. Video is never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
 - Manual target: LAN IP or hostname (takes priority over auto-discovery; loopback is rejected as a target)
-- MDNS settings name: shows `window.__MDNS` from the device page (missing marker vs empty name are distinguished). Short names observed on the real device (e.g. `nareface`) get `.local` appended exactly once for the standard mDNS form; names already ending in `.local` are not double-appended. Resolution result and IP-match status are shown separately (failure/mismatch is never concluded as "device gone")
-- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryBridge\state.json`), and used as an automatic fallback when discovery or name resolution fails. A settings button opens the device's root page (`/` only; `/ota` is never used)
+- MDNS settings name: shows `window.__MDNS` from the device page (missing marker vs empty name are distinguished). Short names (e.g. `nareface`) get `.local` appended exactly once for the standard mDNS form; names already ending in `.local` are not double-appended. Resolution result and IP-match status are shown separately (failure/mismatch is never concluded as "device gone")
+- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryBridge\state.json`), and used as an automatic fallback when discovery returns no target. A settings button opens the device's root page (`/` only; `/ota` is never used)
 - Post-FW settings-name notice: when the firmware version changed and the settings name was empty or changed, a recovery notice is sent once
 - Battery: reads only the first 256 bytes of the device root page `/`, extracting `window.__SOC` (integer validated 0–100) and `window.__VER` independently; battery still shown when the version marker is missing
+  - If the battery digits end at byte 256, the app skips that reading for display and notifications because more digits may follow.
 - While XSOverlay runs: fetch every 30s, display refresh every 15s, data expires after 75s
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart
 - Firmware check: current version, verified latest version, verified date, manual check, optional check every 24h (default OFF). Only source-verified entries are treated as latest; otherwise "Cannot verify"
@@ -49,13 +50,17 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 ## Installation
 
 1. Obtain `ft-battery-bridge.zip` and `SHA256SUMS.txt`; verify the SHA256
-2. Extract and run `ft-battery-bridge.exe` (no Python required)
-3. Settings are created at `%APPDATA%\FTBatteryBridge\settings.json` on first run
-4. If auto-discovery fails, set `device_host` to a LAN IP/hostname
+2. Extract the entire ZIP including lib and run `ft-battery-bridge.exe` (no Python required)
+3. Settings are created at `%APPDATA%\FTBatteryBridge\settings.json` when you first click Save settings
+4. If auto-discovery fails, enter a LAN IP or hostname under Manual host and save. Clear it to resume discovery
+5. Use the language button to switch between Japanese and English. Enter comma-separated integer thresholds from 0 to 99. The reactivation level automatically adjusts above the highest threshold
+6. Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
+
+Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. Close the window to exit preview.
 
 ## Update / Recovery / Removal
 
-- Update: verify and extract the new ZIP, replacing the old EXE
+- Update: verify and extract the new ZIP, then exit the app and replace the entire folder including lib and licenses
 - Recovery: delete `settings.json` to restart with defaults
 - Removal: delete the EXE and `%APPDATA%\FTBatteryBridge`; if auto-start was enabled, turn it OFF in the app first (removes the `FTBatteryBridge` value under the HKCU Run key)
 

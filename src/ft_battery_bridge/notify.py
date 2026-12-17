@@ -22,11 +22,13 @@ class ThresholdNotifier:
         reenable_at: int = DEFAULT_REENABLE_AT,
     ) -> None:
         # bool は int のサブクラスだが閾値として拒否する
-        if any(isinstance(t, bool) or not isinstance(t, int) or t < 0 or t > 100 for t in thresholds):
-            raise ValueError("閾値は0〜100の整数")
+        if any(isinstance(t, bool) or not isinstance(t, int) or t < 0 or t >= 100 for t in thresholds):
+            raise ValueError("閾値は0〜99の整数")
         if isinstance(reenable_at, bool) or not isinstance(reenable_at, int) or not 1 <= reenable_at <= 100:
             raise ValueError("再有効化値は1〜100の整数")
-        self.thresholds = tuple(sorted(thresholds))
+        if thresholds and max(thresholds) >= reenable_at:
+            raise ValueError("再有効化値は閾値より大きい値が必要です")
+        self.thresholds = tuple(sorted(set(thresholds)))
         self.reenable_at = reenable_at
         self._fired: set[int] = set()
         self._pending: set[int] = set()
@@ -85,7 +87,7 @@ class ThresholdNotifier:
 class SettingsNameNotifier:
     """FW版の変更前後で設定名(MDNS)が空または変更されたら一度だけ通知する。
 
-    - 版が both 既知で異なる → FW変更と判定
+    - 版が両方とも 既知で異なる → FW変更と判定
     - そのとき設定名が空・マーカー欠落・前回から変更 → 復旧案内を1回通知
     - 同じ (新版, 新名) の組み合わせでは再通知しない
     - 通知済み確定は confirm_alert()（送信成功時）で行う。送信失敗は
@@ -98,6 +100,7 @@ class SettingsNameNotifier:
         self._prev_version: str | None = None
         self._prev_name: str | None = None
         self._notified_key: tuple[str, str | None] | None = None
+        self._retry_key: tuple[str, str | None] | None = None
         self._pending_key: tuple[str, str | None] | None = None
 
     def on_sample(self, version: str | None, name: str | None) -> bool:
@@ -108,6 +111,12 @@ class SettingsNameNotifier:
                 self._prev_name = name
             return False
 
+        if self._retry_key is not None:
+            self._pending_key = self._retry_key
+            self._retry_key = None
+            if self._pending_key == (version, name):
+                return True
+            self._pending_key = None
         changed = self._prev_version is not None and version != self._prev_version
         notify = False
         if changed:
@@ -131,10 +140,12 @@ class SettingsNameNotifier:
             self._pending_key = None
 
     def cancel_alert(self) -> None:
+        self._retry_key = self._pending_key
         """送信失敗時に pending を破棄し、次回で再試行できるようにする。"""
         self._pending_key = None
 
     def reset(self) -> None:
+        self._retry_key = None
         self._prev_version = None
         self._prev_name = None
         self._notified_key = None

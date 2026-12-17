@@ -16,9 +16,9 @@ labels: bug
 
 ## 環境 / Environment
 
-- Windows版本:
-- アプリ版本（EXEのSHA256前列8文字可）:
-- XSOverlay版本（既知の場合）:
+- Windowsのバージョン:
+- アプリのバージョン（EXEのSHA256先頭8文字可）:
+- XSOverlayのバージョン（既知の場合）:
 
 ## 注意
 

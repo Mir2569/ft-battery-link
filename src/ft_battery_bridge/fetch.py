@@ -47,7 +47,7 @@ def resolve_lan_ip(host: str) -> str | None:
         return None
     try:
         infos = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
-    except (socket.gaierror, OSError, UnicodeError):
+    except (OSError, ValueError):
         return None
     ips = []
     for info in infos:
@@ -83,6 +83,8 @@ def fetch_prefix_with_ip(
     require_marker: 先頭部分に機器識別マーカーが無ければ別機器扱いで拒否。
     （取得失敗・未対応を「消失」と断定しないための識別）
     """
+    if type(prefix_bytes) is not int or not 1 <= prefix_bytes <= PREFIX_BYTES:
+        raise FetchError("読み取りサイズが範囲外")
     # bool は int のサブクラスだがポートとして拒否（True=1 を通さない）
     if not isinstance(port, int) or isinstance(port, bool) or not (1 <= port <= 65535):
         raise FetchError(f"ポートが範囲外: {port}")

@@ -39,7 +39,8 @@ def extract(data: bytes) -> tuple[int | None, str | None, str | None]:
 
     soc: int | None = None
     m = _SOC_RE.search(text)
-    if m:
+    # 取得上限で数字が終わる場合は、次の桁があるか確認できない。
+    if m and not (len(data) == PREFIX_BYTES and m.end(1) == len(text)):
         soc = validate_soc(int(m.group(1)))
 
     ver: str | None = None
