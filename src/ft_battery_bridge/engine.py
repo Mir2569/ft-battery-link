@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Callable
 
+from .state import is_lan_ip_literal
 from .fetch import FetchError, fetch_prefix_with_ip
 from .mdns import resolve_name
 from .notify import SettingsNameNotifier, ThresholdNotifier
@@ -95,6 +96,8 @@ class BatteryMonitor:
         self._mdns_resolve = mdns_resolve or resolve_name
         self._save_verified = save_verified
         self._verified_ip: str | None = load_verified() if load_verified else None
+        if not is_lan_ip_literal(self._verified_ip):
+            self._verified_ip = None
         self._last_fetch: float | None = None
         self._last_success: float | None = None
         self._success_wall: datetime | None = None
@@ -112,6 +115,9 @@ class BatteryMonitor:
         """手動指定ホストの変更（IP変更対応）。旧機器のキャッシュをクリアする。"""
         with self._lock:
             self._host = host
+            self._verified_ip = None
+            if self.settings_notifier:
+                self.settings_notifier.reset()
             self._last_fetch = None
             self._soc = None
             self._version = None
@@ -200,12 +206,12 @@ class BatteryMonitor:
                     self._ip_match = IP_UNKNOWN
 
                 # 検証済み最終IP: 残量抽出成功時の接続先IPのみローカル記憶
-                if connected_ip:
+                if is_lan_ip_literal(connected_ip):
                     self._verified_ip = connected_ip
                     if self._save_verified is not None:
                         try:
                             self._save_verified(connected_ip)
-                        except ValueError:
+                        except (OSError, ValueError):
                             pass  # 不正値は記憶しない（表示・フォールバックは継続）
 
                 alert = False

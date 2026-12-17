@@ -22,6 +22,20 @@ def _reg(tmp_path, entries, schema=1):
     return write_registry(tmp_path, entries, schema)
 
 
+@pytest.mark.parametrize("suffix", ["Z", "+09:00"])
+def test_timezone_and_duplicate_validation(tmp_path, suffix):
+    row = dict(device="NareFace", version="1.0.5",
+               verified_at="2026-12-16T10:00:00" + suffix,
+               source_url="https://www.naremotion.com/updates")
+
+    def check(rows, schema=1):
+        return check_firmware("1.0.4c", _reg(tmp_path, rows, schema), now=NOW).state
+
+    assert check([row]) == STATE_VERIFIED
+    assert check([row], True) == STATE_CANNOT_VERIFY
+    assert check([dict(row, verified_at="bad"), row]) == STATE_CANNOT_VERIFY
+
+
 def test_verified_and_newer(tmp_path):
     reg = _reg(tmp_path, [
         {

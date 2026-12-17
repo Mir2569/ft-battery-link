@@ -1,14 +1,15 @@
 """アプリ本体の起動。
 
-多重起動防止 -> 設定読み込み -> 閾値状態機械 -> XSOverlay接続開始
--> サンプリングエンジン -> GUI。
+多重起動防止 -> 設定読み込み -> 閾値状態機械 -> サンプリングエンジン
+-> GUI（on_status 登録）-> XSOverlay接続開始。
+接続開始は App 生成後（on_status 登録後）に行い、初回接続状態の取りこぼしを防ぐ。
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-from .config import load_settings
+from .config import Settings, load_settings
 from .discovery import default_settings_path, detect_host
 from .engine import BatteryMonitor
 from .gui import App
@@ -23,7 +24,15 @@ def main() -> int:
         print("既に起動しています（多重起動防止）")
         return 0
 
-    settings = load_settings()
+    try:
+        return _run()
+    finally:
+        release()
+
+
+def _run() -> int:
+    preview = "--preview" in sys.argv[1:]
+    settings = Settings(use_baballonia_detection=False) if preview else load_settings()
     notifier = ThresholdNotifier(tuple(settings.thresholds), settings.reenable_at)
     notifier.pause()  # XSOverlay 接続確認までは休止
     settings_notifier = SettingsNameNotifier()
@@ -42,17 +51,22 @@ def main() -> int:
         expire_seconds=settings.expire_seconds,
         notifier=notifier,
         settings_notifier=settings_notifier,
-        save_verified=save_verified_ip,
-        load_verified=load_verified_ip,
+        save_verified=None if preview else save_verified_ip,
+        load_verified=None if preview else load_verified_ip,
     )
-    ws.start()
-
-    app = App(settings, monitor, ws)
+    app = App(settings, monitor, ws)  # on_status は App.__init__ で登録される
+    if preview:
+        # 表示確認中は通信・設定保存・自動起動の変更を行わない
+        for widget in (app.save_btn, app.auto_start_cb, app.conn_btn, app.notify_btn):
+            widget.config(state="disabled")
+        app.root.protocol("WM_DELETE_WINDOW", app.root.quit)
+        app.status_line.config(text="プレビュー（通信・保存なし） / Offline preview")
+    else:
+        ws.start()  # 登録後に接続開始
     try:
         app.run()
     finally:
         ws.stop()
-        release()
     return 0
 
 

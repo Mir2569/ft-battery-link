@@ -59,12 +59,12 @@ def load_registry(path: Path) -> list[RegistryEntry]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
-        raise RegistryFormatError(f"読み込み失敗: {exc}") from exc
-    except json.JSONDecodeError as exc:
-        raise RegistryFormatError(f"JSON不正: {exc}") from exc
+        raise RegistryFormatError("読み込み失敗") from exc
+    except (ValueError, RecursionError) as exc:
+        raise RegistryFormatError("JSON不正") from exc
     # bool は int のサブクラスなので schema_version=true を通さない
     schema = data.get("schema_version") if isinstance(data, dict) else None
-    if isinstance(schema, bool) or schema != 1:
+    if type(schema) is not int or schema != 1:
         raise RegistryFormatError("schema_version=1 の形式のみ")
     entries = data.get("entries")
     if not isinstance(entries, list):
@@ -89,7 +89,7 @@ def _source_is_official(url: str) -> bool:
         return False
     if parts.scheme != "https":
         return False
-    if parts.username or parts.password:
+    if parts.username is not None or parts.password is not None:
         return False
     if port is not None and port != 443:
         return False
@@ -115,7 +115,7 @@ def _to_utc(dt: datetime) -> datetime:
 
 
 def _age_days(verified_utc: datetime, now_utc: datetime) -> float | None:
-    """経過日数。未来日時は None（確認不可）。both aware の UTC 同士で比較する。"""
+    """経過日数。未来日時は None（確認不可）。タイムゾーン付きの UTC 同士で比較する。"""
     age = now_utc - verified_utc
     if age.total_seconds() < 0:
         return None  # 未来の検証日時
@@ -144,7 +144,7 @@ def check_firmware(
         # 同一機器に矛盾する複数登録は安全側に確認不可
         return FwResult(STATE_CANNOT_VERIFY, current_version, reason="登録情報が矛盾（複数版）")
 
-    # 最新採用前の全候補を検証する（過去エントリの不正も握り返さない）
+    # 最新採用前の全候補を検証する（過去エントリの不正も見逃さない）
     for e in candidates:
         if not _source_is_official(e.source_url):
             return FwResult(STATE_CANNOT_VERIFY, current_version, reason="出典が公式ドメインでない")

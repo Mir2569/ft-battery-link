@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 未リリース / Unreleased
+
+- 通信・保存なしで画面を確認できる `--preview` を追加。Added an offline GUI preview.
+
+- #1–#3, #10, #12 設定保存、トレイ復元、通知再試行、言語切替・診断、自動起動のエラー表示を修正。
+- #4–#9 接続先の切替、LAN・ループバック制限、残量・FW日時・設定の検証、ファイル置換、接続終了を改善。
+- #11 Windows CI と隔離テストを追加。ZIP に交換可能な pystray とライセンスを同梱。
+- #16–#18 検証済みIPの保存失敗時も監視と通知を継続。256バイト目で終わる残量の誤通知を防止。UTF-8として読めない設定・状態・FW情報を安全に処理。
+- Monitoring continues if saving the verified IP fails. Battery readings that may be cut off at byte 256 are ignored. Invalid UTF-8 no longer interrupts startup or firmware checks.
+- Fixed settings, tray controls, diagnostics and notification retries. Hardened target selection, input validation, atomic writes and shutdown. Added offline Windows tests and packaged replaceable pystray sources and license texts.
+
 ## 0.1.0 (2026-12-17)
 
 - 初版（仮称 FT Battery Bridge。正式名称は保留）

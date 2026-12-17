@@ -40,7 +40,7 @@ class FakeConnection:
 
 @pytest.fixture
 def fake_dns(monkeypatch):
-    """getaddrinfo を偽装。ips=None で解決失敗、混在候補も模拟できる。"""
+    """getaddrinfo を偽装。ips=None で解決失敗、混在候補も模擬できる。"""
 
     def set(ips: list[str] | None):
         def getaddrinfo(host, port, *args, **kwargs):

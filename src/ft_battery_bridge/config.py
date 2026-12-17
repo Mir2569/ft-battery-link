@@ -93,10 +93,10 @@ class Settings:
         if isinstance(s["thresholds"], (list, tuple)):
             ts = [
                 t for t in s["thresholds"]
-                if isinstance(t, int) and not isinstance(t, bool) and 0 <= t <= 100
+                if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 100
             ]
-            # 重複排除し昇順に正規化（通知の発火順序を決める）
-            s["thresholds"] = sorted(set(ts))
+            # 重複排除し降順に正規化（通知の発火順序を決める）
+            s["thresholds"] = sorted(set(ts), reverse=True)
         else:
             s["thresholds"] = list(d.thresholds)
         if not s["thresholds"]:
@@ -133,7 +133,7 @@ def load_settings(path: Path | None = None) -> Settings:
         return Settings()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):
         return Settings()
     if not isinstance(data, dict):
         return Settings()

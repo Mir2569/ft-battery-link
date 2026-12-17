@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import tempfile
 from pathlib import Path
 
 
@@ -54,7 +55,15 @@ def restore_file(backup: Path, target: Path) -> Path:
     actual = sha256_file(backup)
     if actual != name_digest:
         raise HashMismatchError("バックアップのハッシュ照合失敗")
-    shutil.copy2(backup, target)
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+        staged = Path(tmp.name)
+    try:
+        shutil.copy2(backup, staged)
+        if sha256_file(staged) != actual:
+            raise HashMismatchError("復元前のハッシュ不一致")
+        staged.replace(target)
+    finally:
+        staged.unlink(missing_ok=True)
     if sha256_file(target) != actual:
         raise HashMismatchError("復元後のハッシュ不一致")
     return target
