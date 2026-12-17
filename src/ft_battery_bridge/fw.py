@@ -1,0 +1,136 @@
+"""ファームウェア最新版の確認。
+
+調査順序（仕様）: 公式API → 利用可能な公式公開情報 → 出典確認済みGitHub管理JSON。
+公式API・公式公開情報の版取得手段は一次資料で未確認（保留）のため、
+出典確認済みJSONのみが実動作経路。JSON形式: device, version, verified_at, source_url。
+
+- 公式根拠なしに版を最新版として登録しない
+- 情報不足・古い情報・未知形式・取得失敗は「確認できません」
+- Discord自動収集、FWダウンロード・配布・書き込み、/ota アクセス禁止
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .version import parse_version
+
+# 出典として許す公式ドメイン（naremotion.com のみ。調査で追加確認したら増やす）
+OFFICIAL_HOSTS = {"naremotion.com", "www.naremotion.com"}
+
+# verified_at がこの日数より古い場合は「古い情報」として拒否
+MAX_AGE_DAYS = 30
+
+STATE_VERIFIED = "verified"
+STATE_CANNOT_VERIFY = "cannot_verify"
+
+
+class RegistryFormatError(Exception):
+    """レジストリJSONの形式が未知。"""
+
+
+@dataclass
+class RegistryEntry:
+    device: str
+    version: str
+    verified_at: str
+    source_url: str
+
+    def parsed(self):
+        return parse_version(self.version)
+
+
+@dataclass
+class FwResult:
+    state: str  # verified | cannot_verify
+    current: str | None
+    latest: str | None = None
+    verified_at: str | None = None
+    source_url: str | None = None
+    newer: bool | None = None
+    reason: str = ""
+
+
+def load_registry(path: Path) -> list[RegistryEntry]:
+    """{"schema_version":1,"entries":[...]} を読む。未知形式は RegistryFormatError。"""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise RegistryFormatError(f"読み込み失敗: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise RegistryFormatError(f"JSON不正: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema_version") != 1:
+        raise RegistryFormatError("schema_version=1 の形式のみ")
+    entries = data.get("entries")
+    if not isinstance(entries, list):
+        raise RegistryFormatError("entries は配列")
+    result: list[RegistryEntry] = []
+    for e in entries:
+        if not isinstance(e, dict):
+            raise RegistryFormatError("entry はオブジェクト")
+        if not all(isinstance(e.get(k), str) for k in ("device", "version", "verified_at", "source_url")):
+            raise RegistryFormatError("entry の文字列フィールド不足")
+        result.append(RegistryEntry(e["device"], e["version"], e["verified_at"], e["source_url"]))
+    return result
+
+
+def _source_is_official(url: str) -> bool:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and parts.hostname in OFFICIAL_HOSTS
+
+
+def _parse_verified_at(text: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def check_firmware(
+    current_version: str | None,
+    registry_path: Path,
+    device: str = "NareFace",
+    now: datetime | None = None,
+    max_age_days: int = MAX_AGE_DAYS,
+) -> FwResult:
+    """レジストリから確認済み最新版を判定する。"""
+    now = now or datetime.now()
+    try:
+        entries = load_registry(registry_path)
+    except RegistryFormatError as exc:
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason=str(exc))
+
+    candidates = [e for e in entries if e.device == device]
+    if not candidates:
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="該当機器の登録なし")
+
+    entry = candidates[-1]  # 最新登録を採用
+    if not _source_is_official(entry.source_url):
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="出典が公式ドメインでない")
+    if entry.parsed() is None:
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="版形式が未知")
+    verified = _parse_verified_at(entry.verified_at)
+    if verified is None:
+        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未知形式")
+    if now - verified > timedelta(days=max_age_days):
+        return FwResult(
+            STATE_CANNOT_VERIFY, current_version, reason="確認情報が古い",
+            latest=entry.version, verified_at=entry.verified_at, source_url=entry.source_url,
+        )
+
+    newer: bool | None = None
+    if current_version is not None:
+        from .version import is_newer
+        newer = is_newer(entry.version, current_version)
+        if newer is None:
+            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="現版の形式が未知",
+                            latest=entry.version, verified_at=entry.verified_at, source_url=entry.source_url)
+    return FwResult(
+        STATE_VERIFIED, current_version, entry.version, entry.verified_at, entry.source_url, newer
+    )

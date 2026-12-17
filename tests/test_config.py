@@ -1,0 +1,47 @@
+import json
+
+from ft_battery_bridge.config import Settings, load_settings, save_settings
+
+
+def test_roundtrip(tmp_path):
+    p = tmp_path / "settings.json"
+    s = Settings(language="en", device_host="192.168.0.7", thresholds=[30, 15, 8], fw_auto_check=True)
+    save_settings(s, p)
+    loaded = load_settings(p)
+    assert loaded.language == "en"
+    assert loaded.device_host == "192.168.0.7"
+    assert loaded.thresholds == [30, 15, 8]
+    assert loaded.fw_auto_check is True
+
+
+def test_defaults_when_missing(tmp_path):
+    loaded = load_settings(tmp_path / "nonexistent.json")
+    assert loaded == Settings()
+
+
+def test_validation_normalizes(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(
+        json.dumps({"language": "xx", "device_port": 99999, "thresholds": [], "expire_seconds": 1}),
+        encoding="utf-8",
+    )
+    loaded = load_settings(p)
+    assert loaded.language == "ja"
+    assert loaded.device_port == 80
+    assert loaded.thresholds == [20, 10, 5]
+    assert loaded.expire_seconds == 75
+
+
+def test_unknown_keys_ignored(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"language": "ja", "password": "secret!", "weird": 1}), encoding="utf-8")
+    loaded = load_settings(p)
+    assert loaded.language == "ja"
+    assert not hasattr(loaded, "password")
+    assert "password" not in json.dumps(loaded.__dict__)
+
+
+def test_broken_json_falls_back(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text("{broken", encoding="utf-8")
+    assert load_settings(p) == Settings()
