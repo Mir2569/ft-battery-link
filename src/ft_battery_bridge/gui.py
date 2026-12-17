@@ -35,7 +35,15 @@ from .engine import (
 )
 from .fw import check_firmware, STATE_VERIFIED
 from .i18n import t
+from .local_http import (
+    HTTP_ACTIVE,
+    HTTP_CONFLICT,
+    HTTP_DISABLED,
+    HTTP_WAITING,
+    LocalBatteryServer,
+)
 from .notify import ThresholdNotifier
+from .soc import validate_soc
 from .xsoverlay import XSOverlayClient
 
 REGISTRY_DEFAULT = Path(__file__).parent / "data" / "fw_registry.json"
@@ -49,10 +57,17 @@ except ImportError:
 
 
 class App:
-    def __init__(self, settings: Settings, monitor: BatteryMonitor, ws: XSOverlayClient) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        monitor: BatteryMonitor,
+        ws: XSOverlayClient,
+        local_http: LocalBatteryServer | None = None,
+    ) -> None:
         self.settings = settings
         self.monitor = monitor
         self.ws = ws
+        self.local_http = local_http
         self.notifier: ThresholdNotifier = monitor.notifier  # type: ignore[assignment]
 
         self._snap_lock = threading.Lock()
@@ -85,8 +100,34 @@ class App:
         ws.on_status = self._on_ws_status
         if ws.connected and self.notifier is not None:
             self.notifier.resume()  # 初期接続済みなら休止状態を解除
+        if self.local_http is not None:
+            self.local_http.set_provider(self._shared_soc)
         threading.Thread(target=self._poller, daemon=True).start()
         self._ui_tick()
+
+    def _shared_soc(self) -> int | None:
+        """ローカルHTTP共有用の残量を返す（機器通信や通知は起こさない）。"""
+        with self._snap_lock:
+            pending = self._target_pending
+            snap = self._snapshot
+        if pending or snap is None or snap.soc is None or snap.last_success is None:
+            return None
+        if snap.state in (STATE_EXPIRED, STATE_UNSET):
+            return None
+        if self.monitor.clock_now() - snap.last_success > self.settings.expire_seconds:
+            return None
+        return validate_soc(snap.soc)
+
+    def _local_http_status_text(self, lang: str) -> str:
+        if self.local_http is None:
+            return t(lang, "local_http_disabled")
+        key = {
+            HTTP_DISABLED: "local_http_disabled",
+            HTTP_WAITING: "local_http_waiting",
+            HTTP_ACTIVE: "local_http_active",
+            HTTP_CONFLICT: "local_http_conflict",
+        }.get(self.local_http.status(), "local_http_disabled")
+        return t(lang, key)
 
     def _post(self, fn) -> None:
         """ワーカースレッドからメインスレッド適用予定の callable を投入する。"""
@@ -172,14 +213,22 @@ class App:
         self.save_btn = tk.Button(self.root, text=t(lang, "button_save"), command=self.save)
         self.save_btn.grid(row=8, column=2, **pad)
 
+        self.local_http_var = tk.BooleanVar(value=self.settings.local_http_enabled)
+        self.local_http_cb = tk.Checkbutton(
+            self.root, text=t(lang, "local_http_enable"), variable=self.local_http_var
+        )
+        self.local_http_cb.grid(row=9, column=0, columnspan=2, sticky="w", **pad)
+        self.local_http_label = tk.Label(self.root, text=self._local_http_status_text(lang))
+        self.local_http_label.grid(row=9, column=2, columnspan=2, **pad)
+
         self.status_line = tk.Label(self.root, text="")
-        self.status_line.grid(row=9, column=0, columnspan=4, **pad)
+        self.status_line.grid(row=10, column=0, columnspan=4, **pad)
 
         # 診断（秘密情報を含みません。表示中の値から構成）
         self.diag_header_label = tk.Label(self.root, text=t(lang, "diag_header"))
-        self.diag_header_label.grid(row=10, column=0, **pad)
+        self.diag_header_label.grid(row=11, column=0, **pad)
         self.diag_line_label = tk.Label(self.root, text="-")
-        self.diag_line_label.grid(row=10, column=1, columnspan=3, **pad)
+        self.diag_line_label.grid(row=11, column=1, columnspan=3, **pad)
 
         self._apply_language()
 
@@ -201,6 +250,8 @@ class App:
         self.save_btn.config(text=t(lang, "button_save"))
         self.lang_button.config(text=t(lang, "button_language"))
         self.settings_button.config(text=t(lang, "button_open_settings"))
+        self.local_http_cb.config(text=t(lang, "local_http_enable"))
+        self.local_http_label.config(text=self._local_http_status_text(lang))
         self.diag_header_label.config(text=t(lang, "diag_header"))
 
     def toggle_language(self) -> None:
@@ -249,7 +300,8 @@ class App:
 
 
     def _target_applied(self):
-        self._target_pending = False
+        with self._snap_lock:
+            self._target_pending = False
         self.save_btn.config(state=tk.NORMAL)
         self._last_display = float("-inf")
 
@@ -340,6 +392,7 @@ class App:
                 state_text,
                 t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped"),
                 ip_text,
+                self._local_http_status_text(lang),
             ]))
             # トレイ残量更新（メインスレッド経路。最終socの変化時のみ）
             if self._tray is not None and self._tray.visible and snap.soc != self._tray_soc:
@@ -348,6 +401,7 @@ class App:
         self.ws_label.config(
             text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
         )
+        self.local_http_label.config(text=self._local_http_status_text(lang))
         # 任意の24時間ごとFW確認（既定OFF。未取得版の初回空振りは行わず、時刻も記録しない）
         if self.settings.fw_auto_check and not self._target_pending:
             current = snap.version if snap is not None else None
@@ -464,6 +518,7 @@ class App:
             "device_host": host,
             "auto_start": self.auto_start_var.get(),
             "fw_auto_check": self.fw_auto_var.get(),
+            "local_http_enabled": self.local_http_var.get(),
         }).validated()  # 不正値は既定へ正規化してから使用（①）
         try:
             save_settings(s)
@@ -500,8 +555,15 @@ class App:
                     self.monitor.notifier = self.notifier = new
 
         self.save_btn.config(state=tk.DISABLED)
-        self._target_pending = changed
+        with self._snap_lock:
+            self._target_pending = changed
         self._commands.put(apply_settings)
+        if self.local_http is not None:
+            if s.local_http_enabled:
+                self.local_http.start()
+            else:
+                self.local_http.stop()
+            self.local_http_label.config(text=self._local_http_status_text(lang))
         self.status_line.config(text=t(lang, "settings_saved" if registered else "startup_error"))
 
     def _hide_to_tray(self) -> None:
@@ -522,6 +584,8 @@ class App:
             self.root.mainloop()
         finally:
             self._stop.set()
+            if self.local_http is not None:
+                self.local_http.stop()
             if tray is not None:
                 tray.stop()
 

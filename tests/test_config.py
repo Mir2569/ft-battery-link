@@ -46,3 +46,12 @@ def test_broken_json_falls_back(tmp_path):
     p = tmp_path / "settings.json"
     p.write_text("{broken", encoding="utf-8")
     assert load_settings(p) == Settings()
+
+
+def test_local_http_enabled_default_and_validation(tmp_path):
+    assert Settings().local_http_enabled is False
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"local_http_enabled": "yes"}), encoding="utf-8")
+    assert load_settings(p).local_http_enabled is False
+    p.write_text(json.dumps({"local_http_enabled": True}), encoding="utf-8")
+    assert load_settings(p).local_http_enabled is True
