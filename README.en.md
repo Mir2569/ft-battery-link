@@ -34,6 +34,7 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - `discovery.py`: extracts only the host from Baballonia's `LocalSettings.json` (`LastOpenedFaceCamera`)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
 - `state.py`: verified last IP remembered locally only (`state.json`; never sent externally)
+- If the fixed URL is absent from the first 256 bytes, the bridge also recognizes a complete integer battery assignment (0–100) paired with a valid `window.__MDNS` assignment (including an empty string). No firmware version is required.
 - `fetch.py`: reads only the first 256 bytes of `GET /` from LAN devices; rejects redirects, loopback, other devices
 - `soc.py`: independent extraction/validation of `window.__SOC` / `__VER` / `__MDNS` (single source of truth)
 - `version.py`: version parsing and comparison (single source of truth)
