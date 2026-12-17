@@ -283,7 +283,8 @@ class App:
         now = time.monotonic()
         if not self._target_pending and snap is not None and now - self._last_display >= self.settings.display_interval_seconds:
             self._last_display = now
-            if snap.state == STATE_OK and snap.soc is not None:
+            if snap.soc is not None:
+                # 失効前の保持残量（STATE_FAILED含む）も言語切替後に再描画する
                 self.progress["value"] = snap.soc
                 self.battery_label.config(
                     text=f"{t(lang, 'battery')}: {snap.soc}%"
@@ -470,11 +471,19 @@ class App:
             self.status_line.config(text=t(lang, "write_error"))
             return
         previous = self.settings
-        self.settings = s
         self.threshold_var.set(", ".join(map(str, s.thresholds)))
         from .auto_start import disable, enable
 
         registered = enable() if s.auto_start else disable()
+        if not registered and s.auto_start:
+            # 自動起動の登録に失敗した場合は有効状態を保存し直してチェックも戻す
+            s.auto_start = False
+            self.auto_start_var.set(False)
+            try:
+                save_settings(s)
+            except (OSError, ValueError):
+                pass
+        self.settings = s
         changed = s.device_host != old_host
         if changed:
             self.settings_button.config(state=tk.DISABLED)
