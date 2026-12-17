@@ -68,7 +68,7 @@ English:
 - 本リポジトリは Baballonia のコード・ファイル的同梱転用を一切行わない。
 - 検出経路の一次資料: リポジトリ内の `src/Baballonia/LocalSettings.json`（https://raw.githubusercontent.com/Project-Babble/Baballonia/main/src/Baballonia/LocalSettings.json）に `LastOpenedFaceCamera`（文字列。リポジトリ同梱サンプル値は空文字）が存在。OSCAddress "127.0.0.1"、OSCInPort 8889、OSCOutPort 8888、FaceCamera{Camera:2}。認証情報類のキーはなし。
 - Baballonia に HTTP `/face` エンドポイントの documentation は確認できなかった。
-- **判断**: 設定ファイル `LocalSettings.json` の `LastOpenedFaceCamera` からホストを得る方式が一次資料裏付けのある主経路。現行実装の `/face` JSON 要求は一次資料未確認のフォールバックであり、主経路を格上げする修正対象（レビュー後に検証）。
+- **判断**: 設定ファイル `LocalSettings.json` の `LastOpenedFaceCamera`（カメラURL "http://<host>/face" 形式）からホストのみ抽出する方式が一次資料裏付けのある主経路。2026-12-17 に実装済み（`discovery.py`）。一次資料未確認の HTTP `/face` JSON 要求は廃止した。LAN外解決されるホスト・認証情報入りURL・Windowsデバイスパスは検出結果として拒否する。
 
 ### NareMotion への問い合わせ文（作成のみ・未送信）
 

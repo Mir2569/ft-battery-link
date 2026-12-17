@@ -7,8 +7,11 @@
 | package | license | 用途 |
 |---|---|---|
 | websockets | BSD-3-Clause | XSOverlay 公式 WebSocket クライアント |
-| pystray | MIT | トレイ常駐 |
-| Pillow | MIT | トレイアイコン描画 |
+| pystray | LGPLv3 | トレイ常駐（EXEに同梱。上流ソースは公開されており、ユーザーはライブラリを置換・再構築できる） |
+| Pillow | MIT-CMU | トレイアイコン描画 |
+
+ライセンス表記はインストール済みパッケージのメタデータ（`importlib.metadata`、2026-12-17 確認）に基づく:
+websockets BSD-3-Clause / pystray LGPLv3 / Pillow MIT-CMU / pyinstaller "GPLv2-or-later with a special exception"。
 
 ## 標準ライブラリ（Python Software Foundation）
 

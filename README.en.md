@@ -8,8 +8,11 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 ## Features
 
-- Auto-discovery: derives the target device from Baballonia's `/face` endpoint (response format unconfirmed against primary sources; falls back to manual configuration)
-- Manual target: LAN IP or hostname (loopback allowed)
+- Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). Full settings, video, and credentials are never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
+- Manual target: LAN IP or hostname (takes priority over auto-discovery; loopback is rejected as a target)
+- MDNS settings name: shows `window.__MDNS` from the device page (missing marker vs empty name are distinguished). Short names observed on the real device (e.g. `nareface`) get `.local` appended exactly once for the standard mDNS form; names already ending in `.local` are not double-appended. Resolution result and IP-match status are shown separately (failure/mismatch is never concluded as "device gone")
+- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryBridge\state.json`), and used as an automatic fallback when discovery or name resolution fails. A settings button opens the device's root page (`/` only; `/ota` is never used)
+- Post-FW settings-name notice: when the firmware version changed and the settings name was empty or changed, a recovery notice is sent once
 - Battery: reads only the first 256 bytes of the device root page `/`, extracting `window.__SOC` (integer validated 0–100) and `window.__VER` independently; battery still shown when the version marker is missing
 - While XSOverlay runs: fetch every 30s, display refresh every 15s, data expires after 75s
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart
