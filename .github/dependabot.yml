@@ -1,0 +1,13 @@
+# Python依存の更新は Renovate（renovate.json）が担当。ここでは GitHub Actions の
+# 更新のみ管理し、重複PRを防ぐ。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+      timezone: "Asia/Tokyo"
+    labels: ["dependencies"]
+    open-pull-requests-limit: 3
