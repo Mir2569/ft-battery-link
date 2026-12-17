@@ -1,0 +1,16 @@
+# ローカル指示書・作業ログ（公開リポジトリに含めない）
+DEVELOPMENT.local.md
+WORKLOG.local.md
+
+# 仮想環境・ビルド中間物
+.venv/
+build/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 配布物（SHA256付きZIPはローカル検証用。公開はGitHubリポジトリのみ）
+dist/
+
+# バックアップ（復元用。実機設定・第三者ファイルを含み得るためコミット禁止）
+backups/
