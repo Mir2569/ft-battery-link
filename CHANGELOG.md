@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #23 接続失敗中の言語切替で保持残量を維持し、自動起動登録失敗時は `auto_start` 設定を戻すように修正。Preserved retained battery display on language toggle during connection failure and reverted `auto_start` setting when startup registration fails.
+
 - #19 固定URLのない機器ページでも残量と設定名から識別。Recognize device pages by battery and mDNS assignments when the fixed URL is absent.
 
 - 通信・保存なしで画面を確認できる `--preview` を追加。Added an offline GUI preview.

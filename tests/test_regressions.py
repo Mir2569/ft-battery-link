@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 
 from ft_battery_bridge import __main__ as entry, auto_start, config, discovery, gui, state
-from ft_battery_bridge.engine import BatteryMonitor, STATE_EXPIRED, STATE_FAILED
+from ft_battery_bridge.engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED
 from ft_battery_bridge.fetch import FetchError, fetch_prefix
 from ft_battery_bridge.mdns import mdns_full_name
 from ft_battery_bridge.notify import SettingsNameNotifier, ThresholdNotifier
@@ -162,3 +162,48 @@ def test_startup(monkeypatch):
     order = [c[0] for c in calls.mock_calls]
     assert order.index("App") < order.index("XSOverlayClient().start")
     assert order[-2:] == ["XSOverlayClient().stop", "release"]
+
+
+def test_gui_retained_soc_preserved_on_language_toggle():
+    app = gui.App.__new__(gui.App)
+    app.settings = config.Settings(language="ja")
+    for attr in (
+        "root", "battery_label", "wrist_label", "thresholds_label", "device_host_label",
+        "auto_start_cb", "fw_auto_cb", "conn_btn", "notify_btn", "fw_btn", "save_btn",
+        "lang_button", "settings_button", "diag_header_label", "conn_label", "fw_current",
+        "updated_label", "mdns_name_label", "mdns_resolve_label", "ip_match_label",
+        "verified_ip_label", "diag_line_label", "ws_label",
+    ):
+        setattr(app, attr, MagicMock())
+    app.progress = {}
+    app.ws = MagicMock(connected=False)
+    app._ui_events = queue.Queue()
+    app._want_show = threading.Event()
+    app._want_quit = threading.Event()
+    app._snap_lock = threading.Lock()
+    app._target_pending = False
+    app._tray = None
+    app._last_display = 0.0
+    app._snapshot = BatterySnapshot(
+        soc=88, version="1.0.4c", last_success=10.0, state=STATE_FAILED
+    )
+    app.toggle_language()
+    app._ui_tick()
+    assert app.progress["value"] == 88
+    text = app.battery_label.config.call_args.kwargs["text"]
+    assert "88%" in text and "1.0.4c" in text
+
+
+def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch):
+    app = MagicMock(settings=config.Settings(), _commands=queue.Queue())
+    app.ws.connected = False
+    app.threshold_var.get.return_value = "20,10,5"
+    app.host_var.get.return_value = ""
+    app.auto_start_var.get.return_value = True
+    app.fw_auto_var.get.return_value = False
+    monkeypatch.setattr(auto_start, "enable", lambda: False)
+    gui.App.save(app)
+    assert app.settings.auto_start is False
+    app.auto_start_var.set.assert_called_with(False)
+    assert config.load_settings().auto_start is False
+    app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
