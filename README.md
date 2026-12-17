@@ -6,6 +6,9 @@ NareFace（ナレトラ）の電池残量とファームウェア版を、XSOver
 
 > 非公式アプリです。NareMotion / XSOverlay / Valve の承認・支援ではありません。
 
+> [!IMPORTANT]
+> Windows 10/11 x64 専用です。macOS / Linux は対応していません（トレイ常駐・HKCU Run キーなど Windows 専用 API を使用します）。EXEはPython不要、ソース実行は Python 3.12 が必要です。
+
 ## 機能
 
 - 接続先自動検出: Baballonia の設定ファイル `LocalSettings.json`（アプリの標準保存場所 `%APPDATA%\ProjectBabble\ApplicationData`）の `LastOpenedFaceCamera` からカメラURLのホストのみ抽出。設定全文・映像・認証情報は読みない。LAN外解決されるホスト・認証情報入りURL・デバイスパスは拒否
@@ -24,6 +27,25 @@ NareFace（ナレトラ）の電池残量とファームウェア版を、XSOver
 
 - **手首の既存電池一覧への FT 追加は保留**です。XSOverlay 公式 WebSocket API にはカスタム電池を電池一覧に追加するコマンドが存在しません（開発者資料を確認。読み取り専用の `RequestDeviceInformation` のみ）。ローカルパッチは Steam Subscriber Agreement により Valve の書面同意なしには改変・配布ができないため適用しません。独立パネルや通知だけでは仕様上の達成とは扱いません。日英の問い合わせ文を作成しています（未送信）。
 
+## プロジェクト構成
+
+- `src/ft_battery_bridge/config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryBridge`。秘密を含めない）
+- `discovery.py`: Baballonia の `LocalSettings.json`（`LastOpenedFaceCamera`）からホストのみ抽出
+- `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
+- `state.py`: 検証済み最終IPのローカルのみ記憶（`state.json`。外部送信しない）
+- `fetch.py`: LAN内機器の `GET /` 先頭256バイトのみ。リダイレクト・ループバック・別機器を拒否
+- `soc.py`: `window.__SOC` / `__VER` / `__MDNS` の独立抽出と検証（単一の真実装）
+- `version.py`: 版番号の解析と比較（単一の真実装）
+- `engine.py`: サンプリング（30秒取得・75秒失効）と接続先選択（手動優先・検証済みIPフォールバック）
+- `notify.py`: 閾値状態機械、FW更新後の設定名変更/空名の1回通知
+- `fw.py`: 出典確認済みレジストリによるFW確認（空レジストリは「確認できません」表示）
+- `xsoverlay.py`: XSOverlay 公式 WebSocket（通知のみ。手首一覧追加は保留）
+- `gui.py`: 日英GUI・トレイ常駐（optional）・設定画面ボタン
+- `i18n.py`: 日英文字列表（公開文書にローカル情報を含めない）
+- `single_instance.py`: 多重起動防止（Windows named mutex）
+- `auto_start.py`: 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU Runを操作）
+- `patch_guard.py`: バックアップ・ハッシュ照合復元・未知版停止の基盤（パッチ適用自体は保留。現環境に適用しない）
+
 ## 導入手順
 
 1. ZIP（`ft-battery-bridge.zip`）と `SHA256SUMS.txt` を取得し、SHA256照合する
@@ -36,6 +58,17 @@ NareFace（ナレトラ）の電池残量とファームウェア版を、XSOver
 - 更新: 新しいZIPをSHA256照合して展開し、旧EXEを置き換える
 - 復旧: 設定が破損した場合は `settings.json` を削除すると既定値で再起動する
 - 削除: EXEを削除し、`%APPDATA%\FTBatteryBridge` を削除する。自動起動をONにしていた場合は、アプリ内のチェックをOFFにしてから削除する（HKCU の Run キー `FTBatteryBridge` 値が削除される）
+
+## トラブルシューティング
+
+- 接続失敗（「LAN内IPv4に解決できない」）→ 接続先タイプミス、またはLAN外解決。機器のIP・Baballonia設定を確認する（手動指定は自動検出より優先）
+- 自動検出が動作しない → Baballonia 未インストール、または `LastOpenedFaceCamera` が空。Baballonia で Face Camera を一度開くか、`device_host` を手動指定する
+- 残量が「-」・データ失効 → 機器電源オフや通信障害。アプリは「消失」と断定せず、通信成功で自動復帰する
+- 「名前解決: 失敗」→ OSの名称解決対応は環境依存で、失敗は機器消失を意味しません。手動IP指定で直接接続できます
+- 通知が発火しない → XSOverlay 停止中は休止します。XSOverlay 起動で自動的に再開
+- FWが「確認できません」→ 出典確認済み情報なし（公式の機械可読な最新版情報源は未確認）。未確認版を最新版として扱わない仕様上の正常動作です
+- 設定破損 → `settings.json` を削除すると既定値で再起動します
+- 診断文を Issue 等に共有する前に、個人IP・メールアドレス・個人パスが含まれていないか確認してください
 
 ## 開発・ビルド
 

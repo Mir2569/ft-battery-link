@@ -6,6 +6,9 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 > Unofficial app. Not endorsed or supported by NareMotion, XSOverlay, or Valve.
 
+> [!IMPORTANT]
+> Windows 10/11 x64 only. macOS / Linux are not supported (uses Windows-only APIs such as tray residency and the HKCU Run key). The EXE needs no Python; running from source requires Python 3.12.
+
 ## Features
 
 - Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). Full settings, video, and credentials are never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
@@ -24,6 +27,25 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 - **Adding "FT" to the existing wrist battery list is held.** The official XSOverlay WebSocket API has no command to add a custom battery entry (developer docs checked; only read-only `RequestDeviceInformation`). A local patch would require Valve's prior written consent under the Steam Subscriber Agreement, so no patch is applied. A separate panel or notifications alone are not treated as fulfilling the spec. Inquiry drafts (Japanese/English) are prepared and not sent.
 
+## Project layout
+
+- `src/ft_battery_bridge/config.py`: settings save/load (`%APPDATA%\FTBatteryBridge`; no secrets)
+- `discovery.py`: extracts only the host from Baballonia's `LocalSettings.json` (`LastOpenedFaceCamera`)
+- `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
+- `state.py`: verified last IP remembered locally only (`state.json`; never sent externally)
+- `fetch.py`: reads only the first 256 bytes of `GET /` from LAN devices; rejects redirects, loopback, other devices
+- `soc.py`: independent extraction/validation of `window.__SOC` / `__VER` / `__MDNS` (single source of truth)
+- `version.py`: version parsing and comparison (single source of truth)
+- `engine.py`: sampling (30s fetch, 75s expiry) and target selection (manual first, verified-IP fallback)
+- `notify.py`: threshold state machine; one-time notice for empty/changed settings name after FW update
+- `fw.py`: FW check via source-verified registry (empty registry shows "Cannot verify")
+- `xsoverlay.py`: official XSOverlay WebSocket (notifications only; wrist-list addition held)
+- `gui.py`: JA/EN GUI, optional tray residency, device settings button
+- `i18n.py`: JA/EN string table (public docs contain no local work info)
+- `single_instance.py`: single-instance guard (Windows named mutex)
+- `auto_start.py`: optional auto-start (touches HKCU Run only when the user explicitly enables it)
+- `patch_guard.py`: backup / hash-verified restore / unknown-version stop foundation (patching itself held; applies nothing to the current environment)
+
 ## Installation
 
 1. Obtain `ft-battery-bridge.zip` and `SHA256SUMS.txt`; verify the SHA256
@@ -36,6 +58,17 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - Update: verify and extract the new ZIP, replacing the old EXE
 - Recovery: delete `settings.json` to restart with defaults
 - Removal: delete the EXE and `%APPDATA%\FTBatteryBridge`; if auto-start was enabled, turn it OFF in the app first (removes the `FTBatteryBridge` value under the HKCU Run key)
+
+## Troubleshooting
+
+- Connection failure ("cannot resolve to an IPv4 inside the LAN") → mistyped target, or the host resolves outside the LAN. Check the device IP / Baballonia settings (manual target takes priority over auto-discovery)
+- Auto-discovery does not work → Baballonia not installed, or `LastOpenedFaceCamera` is empty. Open the Face Camera in Baballonia once, or set `device_host` manually
+- Battery shows "-" / data expired → device powered off or network failure. The app never concludes "device gone"; it recovers automatically on successful communication
+- "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
+- No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
+- FW shows "Cannot verify" → no source-verified information exists (no official machine-readable latest-version source confirmed). This is correct behavior per spec; unverified versions are never treated as latest
+- Corrupted settings → delete `settings.json` to restart with defaults
+- Before sharing diagnostic text in issues etc., check that it contains no personal IPs, emails, or personal paths
 
 ## Development / Build
 
