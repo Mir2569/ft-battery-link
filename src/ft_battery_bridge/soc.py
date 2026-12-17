@@ -15,7 +15,9 @@ import re
 
 PREFIX_BYTES = 256
 
-_SOC_RE = re.compile(r"window\.__SOC\s*=\s*(\d+)")
+# ASCII数字のみ（\d は全角数字を受理するため [0-9]）。数字の直後に
+# '.'・英数字・ '_' が続くものは小数（99.5）や不正識別子（50abc）として拒否する。
+_SOC_RE = re.compile(r"window\.__SOC\s*=\s*([0-9]+)(?![0-9A-Za-z_.])")
 _VER_RE = re.compile(r'window\.__VER\s*=\s*"([^"]+)"')
 _MDNS_RE = re.compile(r'window\.__MDNS\s*=\s*"([^"]*)"')
 

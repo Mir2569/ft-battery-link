@@ -10,7 +10,8 @@ def test_roundtrip(tmp_path):
     loaded = load_settings(p)
     assert loaded.language == "en"
     assert loaded.device_host == "192.168.0.7"
-    assert loaded.thresholds == [30, 15, 8]
+    # validated() が重複排除・昇順に正規化する（保存値は正準形になる）
+    assert loaded.thresholds == [8, 15, 30]
     assert loaded.fw_auto_check is True
 
 

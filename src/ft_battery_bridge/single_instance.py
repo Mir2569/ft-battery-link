@@ -2,6 +2,10 @@
 
 Windows は named mutex（CreateMutexW + ERROR_ALREADY_EXISTS）。
 それ以外はロックファイル（O_CREAT|O_EXCL）で代用。
+
+Windows x64 では HANDLE が 64bit なので、ctypes の既定（32bit int）ままだと
+上位ビットが切り詰められる。argtypes/restype を明示し、
+WinDLL(use_last_error=True) + ctypes.get_last_error() で LastError を安全に取得する。
 """
 from __future__ import annotations
 
@@ -10,8 +14,28 @@ import tempfile
 
 MUTEX_NAME = "FTBatteryBridge.SingleInstance"
 
+ERROR_ALREADY_EXISTS = 183
+
 _mutex_handle = None
 _lock_file: str | None = None
+
+
+def _kernel32():
+    import ctypes
+
+    # use_last_error=True: Python/ctypes 内部処理でスレッドの LastError が
+    # 上書きされるのを避ける（独立 GetLastError() 呼び出しを使わない）
+    return ctypes.WinDLL("kernel32", use_last_error=True)
+
+
+def _bind_types(k32) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
 
 
 def acquire(name: str = MUTEX_NAME) -> bool:
@@ -20,12 +44,14 @@ def acquire(name: str = MUTEX_NAME) -> bool:
     if os.name == "nt":
         import ctypes
 
-        handle = ctypes.windll.kernel32.CreateMutexW(None, False, name)
+        k32 = _kernel32()
+        _bind_types(k32)
+        handle = k32.CreateMutexW(None, False, name)
         if not handle:
             return False
-        if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
             # この呼び出しで作られたハンドルは必ず閉じる（mutex残存防止）
-            ctypes.windll.kernel32.CloseHandle(handle)
+            k32.CloseHandle(handle)
             return False
         _mutex_handle = handle
         return True
@@ -45,9 +71,9 @@ def acquire(name: str = MUTEX_NAME) -> bool:
 def release() -> None:
     global _mutex_handle, _lock_file
     if os.name == "nt" and _mutex_handle is not None:
-        import ctypes
-
-        ctypes.windll.kernel32.CloseHandle(_mutex_handle)
+        k32 = _kernel32()
+        _bind_types(k32)
+        k32.CloseHandle(_mutex_handle)
         _mutex_handle = None
     if _lock_file is not None:
         try:

@@ -18,6 +18,9 @@ from urllib.parse import urlsplit
 
 from .fetch import resolve_lan_ip
 
+# 設定ファイルの読み取り上限（極端に大きいファイルを読まない）
+MAX_SETTINGS_BYTES = 1024 * 1024
+
 # Baballonia の設定ファイル既定位置（アプリ既定の保存場所。個人のパスではない）
 def default_settings_path() -> Path:
     base = os.environ.get("APPDATA")
@@ -28,8 +31,12 @@ def default_settings_path() -> Path:
 
 _KEY_RE = re.compile(r'"LastOpenedFaceCamera"\s*:\s*"([^"]*)"')
 
-# Windows のデバイスパス・ローカルパスは接続先として拒否
-_DEVICE_PATH_PREFIXES = ("C:\\", "\\\\?", "\\")
+# Windows ドライブパス（C:\ c:\ D:\ など全ドライブレター）は接続先として拒否
+_DEVICE_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
+
+# ホスト文字 whitelist: 英数字・ドット・ハイフン。
+# 空白（"USB Camera 2"）、@（user@host）、コロン2個以上は通過しない
+_HOST_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 
 
 class DiscoveryError(Exception):
@@ -39,15 +46,17 @@ class DiscoveryError(Exception):
 def parse_host(value: str) -> str | None:
     """「192.168.0.7」「192.168.0.7:80」「http://host/face」からホスト部分を取り出す。
 
-    厳格化: URLのユーザー情報（user:pass@）は拒否、ポートは1〜65535のみ、
-    Windowsデバイスパス・ローカルパスは拒否、スキームは http のみ受理。
+    厳格化: URLのユーザー情報（user:pass@、空の user@ も）は拒否、
+    ポートは1〜65535のみ、Windowsデバイスパス・ローカルパスは拒否、
+    スキームは http のみ受理、ホストは文字 whitelist で検証する。
     """
     if not isinstance(value, str):
         return None
     value = value.strip()
     if not value:
         return None
-    if value.startswith(_DEVICE_PATH_PREFIXES):
+    # UNC/デバイスパス（\\?\...）と全ドライブレターを拒否
+    if value.startswith("\\") or _DEVICE_PATH_RE.match(value):
         return None
     if "://" in value:
         try:
@@ -56,7 +65,8 @@ def parse_host(value: str) -> str | None:
             return None
         if parts.scheme != "http":
             return None
-        if parts.username or parts.password:
+        # 空のユーザー情報（http://@host/）も is not None で拒否
+        if parts.username is not None or parts.password is not None:
             return None  # 認証情報入りURLは拒否
         try:
             port = parts.port
@@ -65,31 +75,40 @@ def parse_host(value: str) -> str | None:
         if port is not None and not (1 <= port <= 65535):
             return None
         host = parts.hostname
-        if not host or host.startswith(_DEVICE_PATH_PREFIXES):
+        if not host or not _HOST_RE.fullmatch(host):
             return None
         return host
     head = value.split("/")[0]
-    if head.count(":") == 1:
-        host, _, port = head.partition(":")
-        if not port.isdigit() or not (1 <= int(port) <= 65535):
-            return None
-        return host or None
-    return head or None
+    # "host:80:80" 等のコロン2個以上は形式不明として拒否
+    if head.count(":") > 1:
+        return None
+    host, _, port = head.partition(":")
+    if port and (not port.isdigit() or not (1 <= int(port) <= 65535)):
+        return None
+    if not _HOST_RE.fullmatch(host):
+        return None
+    return host or None
 
 
 def host_from_settings(path: Path) -> str | None:
     """LocalSettings.json から LastOpenedFaceCamera の値だけを取り出しホストを返す。
 
     失敗（不在・破損・キー欠落・空値・別形式）は None。値の生文字列は返さない。
+    JSON のスラッシュエスケープ（http:\\/\\/host\\/face）も解釈する。
     """
     try:
-        text = path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
+        raw = path.read_bytes()[:MAX_SETTINGS_BYTES]
+    except OSError:
+        return None
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
         return None
     m = _KEY_RE.search(text)
     if m is None:
         return None
-    host = parse_host(m.group(1))
+    # JSON標準のスラッシュエスケープを正規化してからパースする
+    host = parse_host(m.group(1).replace("\\/", "/"))
     if host is None:
         return None
     if resolve_lan_ip(host) is None:

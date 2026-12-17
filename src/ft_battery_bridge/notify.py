@@ -1,11 +1,13 @@
-"""閾値通知の状態機械。
+"""通知の状態機械（閾値・FW更新後の設定名）。
 
 - 20/10/5% の各段階で一度だけ無音通知
 - 残量 25% 以上で全段階を再有効化
 - XSOverlay 停止中は休止（発火しない・firedも更新しない）、復帰後に再開
+- 通知は send_notification() 成功時にのみ confirm() で fired 確定する。
+  送信失敗（切断重なり）は rollback() で未送信扱いとし、次回サンプルで再提示する。
 
 1サンプルで複数の段階を下回った場合、最も低い段階のみ1件通知し、
-到達した全段階を fired として記録する（重複通知の防止）。
+到達した全段階を pending として記録する（重複通知の防止）。
 """
 from __future__ import annotations
 
@@ -19,13 +21,15 @@ class ThresholdNotifier:
         thresholds: tuple[int, ...] = DEFAULT_THRESHOLDS,
         reenable_at: int = DEFAULT_REENABLE_AT,
     ) -> None:
-        if any(t < 0 or t > 100 for t in thresholds):
+        # bool は int のサブクラスだが閾値として拒否する
+        if any(isinstance(t, bool) or not isinstance(t, int) or t < 0 or t > 100 for t in thresholds):
             raise ValueError("閾値は0〜100の整数")
-        if reenable_at < 1 or reenable_at > 100:
+        if isinstance(reenable_at, bool) or not isinstance(reenable_at, int) or not 1 <= reenable_at <= 100:
             raise ValueError("再有効化値は1〜100の整数")
         self.thresholds = tuple(sorted(thresholds))
         self.reenable_at = reenable_at
         self._fired: set[int] = set()
+        self._pending: set[int] = set()
         self.paused = False
 
     def pause(self) -> None:
@@ -35,32 +39,47 @@ class ThresholdNotifier:
         self.paused = False
 
     def on_sample(self, soc: int | None) -> int | None:
-        """このサンプルで通知すべき段階を返す（通知なしは None）。"""
+        """このサンプルで通知すべき段階を返す（通知なしは None）。
+
+        段階は pending（未確定）として記録する。fired 確定は confirm() で行う。
+        """
         if soc is None:
             # 不明サンプル（失効・未取得）では発火しない
             return None
         if soc >= self.reenable_at:
             self._fired.clear()
+            self._pending.clear()
             return None
 
         if self.paused:
-            # 休止中: 通知せず、fired 状態も変化させない（復帰後の再開に備える）
+            # 休止中: 通知せず、fired/pending 状態も変化させない（復帰後の再開に備える）
             return None
 
-        reached = [t for t in self.thresholds if soc <= t and t not in self._fired]
+        reached = [
+            t for t in self.thresholds
+            if soc <= t and t not in self._fired and t not in self._pending
+        ]
         if not reached:
             return None
 
         level = min(reached)
-        # このサンプルで到達した上位段階もまとめて fired にする
-        for t in self.thresholds:
-            if soc <= t:
-                self._fired.add(t)
+        # このサンプルで到達した上位段階もまとめて pending にする
+        self._pending.update(reached)
         return level
 
+    def confirm(self) -> None:
+        """送信成功後に pending を fired として確定する。"""
+        self._fired.update(self._pending)
+        self._pending.clear()
+
+    def rollback(self) -> None:
+        """送信失敗時に pending を破棄し、次回サンプルで再提示できるようにする。"""
+        self._pending.clear()
+
     def reset(self) -> None:
-        """全段階の fired 記録を消去（再有効化と同じ）。"""
+        """全段階の fired・pending 記録を消去（再有効化と同じ）。"""
         self._fired.clear()
+        self._pending.clear()
 
 
 class SettingsNameNotifier:
@@ -69,6 +88,9 @@ class SettingsNameNotifier:
     - 版が both 既知で異なる → FW変更と判定
     - そのとき設定名が空・マーカー欠落・前回から変更 → 復旧案内を1回通知
     - 同じ (新版, 新名) の組み合わせでは再通知しない
+    - 通知済み確定は confirm_alert()（送信成功時）で行う。送信失敗は
+      cancel_alert() で未送信扱いとし、次回サンプルで再試行する
+      （XSOverlay 停止中の取りこぼし防止）
     - 設定名欠落・取得失敗を「消失」と断定しない（案内のみ）
     """
 
@@ -76,6 +98,7 @@ class SettingsNameNotifier:
         self._prev_version: str | None = None
         self._prev_name: str | None = None
         self._notified_key: tuple[str, str | None] | None = None
+        self._pending_key: tuple[str, str | None] | None = None
 
     def on_sample(self, version: str | None, name: str | None) -> bool:
         """通知すべきなら True（name: マーカー欠落=None、空名=""）。"""
@@ -90,9 +113,9 @@ class SettingsNameNotifier:
         if changed:
             name_empty = name is None or name == ""
             name_changed = self._prev_name is not None and name != self._prev_name
-            if (name_empty or name_changed) and self._notified_key != (version, name):
+            if (name_empty or name_changed) and self._notified_key != (version, name) and self._pending_key != (version, name):
                 notify = True
-                self._notified_key = (version, name)
+                self._pending_key = (version, name)
         if name is None or name == "":
             # 空名・欠落は次回変更判定の「前回名」として保持しない
             self._prev_name = None if name == "" else self._prev_name
@@ -101,7 +124,18 @@ class SettingsNameNotifier:
         self._prev_version = version
         return notify
 
+    def confirm_alert(self) -> None:
+        """送信成功後に pending を通知済みとして確定する。"""
+        if self._pending_key is not None:
+            self._notified_key = self._pending_key
+            self._pending_key = None
+
+    def cancel_alert(self) -> None:
+        """送信失敗時に pending を破棄し、次回で再試行できるようにする。"""
+        self._pending_key = None
+
     def reset(self) -> None:
         self._prev_version = None
         self._prev_name = None
         self._notified_key = None
+        self._pending_key = None

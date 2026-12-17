@@ -49,7 +49,9 @@ class XSOverlayClient:
     """XSOverlay WebSocket への接続維持（再接続・稼働状態通知）。
 
     接続スレッドを持ち、send はスレッドセーフ。
-    稼働状態変化で on_status 回调（True=稼働/接続, False=停止）を呼ぶ。
+    稼働状態が「変化したときのみ」on_status コールバック
+    （True=稼働/接続, False=停止）を呼ぶ（再接続失敗ごとの重複発火しない）。
+    stop() は待機中のタスクをキャンセルして即時終了させる（終了時ハング防止）。
     """
 
     def __init__(
@@ -69,6 +71,7 @@ class XSOverlayClient:
         self._connected = False
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        self._task: asyncio.Task | None = None
 
     @property
     def connected(self) -> bool:
@@ -83,20 +86,35 @@ class XSOverlayClient:
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=5)
+        if self._thread is None:
+            return
+        # 接続待受（async for）や再接続 sleep 中のタスクをキャンセルして
+        # ループを即時終了させる。キャンセルしなければ join は最大
+        # reconnect_interval 秒ブロックする。
+        if self._loop.is_running():
+            try:
+                self._loop.call_soon_threadsafe(self._cancel_task)
+            except RuntimeError:
+                pass
+        self._thread.join(timeout=2)
+
+    def _cancel_task(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
 
     def _set_connected(self, value: bool) -> None:
         with self._lock:
+            changed = self._connected != value
             self._connected = value
-        if self.on_status is not None:
+        if changed and self.on_status is not None:
             self.on_status(value)
 
     def _run(self) -> None:
         asyncio.set_event_loop(self._loop)
         try:
-            self._loop.run_until_complete(self._connect_forever())
-        except Exception:
+            self._task = self._loop.create_task(self._connect_forever())
+            self._loop.run_until_complete(self._task)
+        except (asyncio.CancelledError, Exception):
             pass
         finally:
             self._loop.close()
@@ -107,15 +125,20 @@ class XSOverlayClient:
         while not self._stop.is_set():
             try:
                 async with websockets.connect(self.url) as ws:
-                    self._ws = ws
+                    with self._lock:
+                        self._ws = ws
                     self._set_connected(True)
-                    # 応答(Update…)を消費し続け、閉則再接続
+                    # 応答(Update…)を消費し続ける。接続が閉じれば再接続
                     async for _ in ws:
                         pass
+            except asyncio.CancelledError:
+                # stop() からのキャンセル: 再接続せず終了する
+                break
             except Exception:
                 pass
             finally:
-                self._ws = None
+                with self._lock:
+                    self._ws = None
                 self._set_connected(False)
             if self._stop.is_set():
                 break
@@ -124,13 +147,18 @@ class XSOverlayClient:
     def send_notification(
         self, title: str, content: str = "", timeout: float = 5.0, silent: bool = True
     ) -> bool:
-        """接続中なら通知を送り True。未接続なら False（休止扱い）。"""
-        if not self.connected:
+        """接続中なら通知を送り True。未接続なら False（休止扱い）。
+
+        _ws は _lock で保護する（切断時の None 代入との競合対策）。
+        """
+        with self._lock:
+            ws = self._ws if self._connected else None
+        if ws is None:
             return False
         message = build_notification_message(self.sender, title, content, timeout, silent)
         try:
             future = asyncio.run_coroutine_threadsafe(
-                self._ws.send(json.dumps(message, ensure_ascii=False)), self._loop
+                ws.send(json.dumps(message, ensure_ascii=False)), self._loop
             )
             future.result(timeout=5)
             return True
