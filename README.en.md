@@ -22,6 +22,7 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart
 - Firmware check: current version, verified latest version, verified date, manual check, optional check every 24h (default OFF). Only source-verified entries are treated as latest; otherwise "Cannot verify"
 - JA/EN GUI: battery bar, connection/XSOverlay/wrist-display status, last update, FW fields, threshold editing, connection/notification tests, settings save, diagnostics
+- Local HTTP compat (optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`. Never includes IP, settings, firmware version, or credentials. Does not add a wrist entry on its own
 - Tray resident, single-instance guard, optional auto-start (default OFF)
 
 ## Important held item
@@ -42,6 +43,7 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - `notify.py`: threshold state machine; one-time notice for empty/changed settings name after FW update
 - `fw.py`: FW check via source-verified registry (empty registry shows "Cannot verify")
 - `xsoverlay.py`: official XSOverlay WebSocket (notifications only; wrist-list addition held)
+- `local_http.py`: loopback-only local HTTP server for compat display (optional, default OFF, `127.0.0.1:42137/ft`, integer SOC or `null` only)
 - `gui.py`: JA/EN GUI, optional tray residency, device settings button
 - `i18n.py`: JA/EN string table (public docs contain no local work info)
 - `single_instance.py`: single-instance guard (Windows named mutex)
@@ -59,6 +61,18 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. Close the window to exit preview.
 
+### Local HTTP compatibility setup & disabling (optional, default OFF)
+
+Intended for environments that already have a compatible display client reading `http://127.0.0.1:42137/ft`. By itself, this feature does not add an entry to XSOverlay's wrist battery list and never modifies XSOverlay files or ships/applies unofficial patches.
+
+- **Enable / migrate from a legacy bridge**: Stop any legacy bridge using `127.0.0.1:42137` first, then turn ON "Local HTTP compat" in the GUI and click Save settings
+- **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the GUI Manual host field
+- **Disable**: Turn OFF the checkbox in the GUI and click Save settings to stop listening and release port `42137` immediately (also released on exit)
+- **Status meanings**:
+  - `waiting for reads`: listening, no recent `GET /ft` read yet
+  - `recent read (verify HMD display separately)`: indicates a successful `GET /ft` response only, distinct from verifying actual HMD rendering
+  - `port conflict`: another process already holds port `42137`; normal battery polling and WebSocket notifications continue unaffected
+
 ## Update / Recovery / Removal
 
 - Update: verify and extract the new ZIP, then exit the app and replace the entire folder including lib and licenses
@@ -73,6 +87,7 @@ Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverl
 - "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
 - No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
 - FW shows "Cannot verify" → no source-verified information exists (no official machine-readable latest-version source confirmed). This is correct behavior per spec; unverified versions are never treated as latest
+- "Local HTTP: port conflict" → another process (such as a legacy bridge) is using `127.0.0.1:42137`. Stop that process and click Save settings again (normal battery polling and notifications continue)
 - Corrupted settings → delete `settings.json` to restart with defaults
 - Before sharing diagnostic text in issues etc., check that it contains no personal IPs, emails, or personal paths
 
@@ -87,7 +102,7 @@ python scripts/build.py   # dist/: EXE, ZIP, SHA256SUMS.txt
 
 ## Privacy
 
-No usage statistics. Only the first bytes of the LAN device's `/` and the local XSOverlay WebSocket are accessed. No video, full settings, or credentials are fetched or stored. See docs/privacy.md.
+No usage statistics. Only the first bytes of the LAN device's `/` and the local XSOverlay WebSocket are accessed. No video, full settings, or credentials are fetched or stored. Only when Local HTTP compat is explicitly enabled can other apps or permitted local display browser contexts on the same PC read the numeric battery value (`0`–`100` or `null`) from `http://127.0.0.1:42137/ft`; external site `Origin`s (`https://` or non-local `http://`), invalid `Host`/paths, and device IPs, settings, or firmware versions are never exposed. See docs/privacy.md.
 
 ## Investigation / Licenses
 

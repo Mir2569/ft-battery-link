@@ -90,11 +90,12 @@ def test_retry_and_confirm():
 
 
 def test_gui_save(monkeypatch):
-    app = MagicMock(settings=config.Settings(device_port=8000), _commands=queue.Queue())
+    app = MagicMock(settings=config.Settings(device_port=8000), _commands=queue.Queue(), local_http=None)
     app.ws.connected = False
     app.host_var.get.return_value = "camera.local"
     app.auto_start_var.get.return_value = False
     app.fw_auto_var.get.return_value = False
+    app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "disable", lambda: False)
     for bad in ("", "x", "100", "2,,5", "-1"):
         app.threshold_var.get.return_value = bad
@@ -172,11 +173,12 @@ def test_gui_retained_soc_preserved_on_language_toggle():
         "auto_start_cb", "fw_auto_cb", "conn_btn", "notify_btn", "fw_btn", "save_btn",
         "lang_button", "settings_button", "diag_header_label", "conn_label", "fw_current",
         "updated_label", "mdns_name_label", "mdns_resolve_label", "ip_match_label",
-        "verified_ip_label", "diag_line_label", "ws_label",
+        "verified_ip_label", "diag_line_label", "ws_label", "local_http_cb", "local_http_label",
     ):
         setattr(app, attr, MagicMock())
     app.progress = {}
     app.ws = MagicMock(connected=False)
+    app.local_http = None
     app._ui_events = queue.Queue()
     app._want_show = threading.Event()
     app._want_quit = threading.Event()
@@ -195,12 +197,13 @@ def test_gui_retained_soc_preserved_on_language_toggle():
 
 
 def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch):
-    app = MagicMock(settings=config.Settings(), _commands=queue.Queue())
+    app = MagicMock(settings=config.Settings(), _commands=queue.Queue(), local_http=None)
     app.ws.connected = False
     app.threshold_var.get.return_value = "20,10,5"
     app.host_var.get.return_value = ""
     app.auto_start_var.get.return_value = True
     app.fw_auto_var.get.return_value = False
+    app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "enable", lambda: False)
     gui.App.save(app)
     assert app.settings.auto_start is False
