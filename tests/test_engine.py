@@ -1,5 +1,15 @@
-from ft_battery_bridge.engine import BatteryMonitor, STATE_EXPIRED, STATE_FAILED, STATE_OK, STATE_UNSET
-from ft_battery_bridge.notify import ThresholdNotifier
+from ft_battery_bridge.engine import (
+    BatteryMonitor,
+    IP_MATCH,
+    IP_MISMATCH,
+    IP_UNKNOWN,
+    STATE_EXPIRED,
+    STATE_FAILED,
+    STATE_OK,
+    STATE_UNSET,
+)
+from ft_battery_bridge.fetch import FetchError
+from ft_battery_bridge.notify import SettingsNameNotifier, ThresholdNotifier
 
 
 class FakeClock:
@@ -14,10 +24,10 @@ class FakeClock:
         return self.t
 
 
-PAGE = b'<script>window.__SOC=99; window.__VER="1.0.4c";</script>'
+PAGE = b'<script>window.__SOC=99; window.__VER="1.0.4c"; http://nareface</script>'
 
 
-def make_monitor(clock=None, fetch_fn=None, host="cam.local", notifier=None, **kw):
+def make_monitor(clock=None, fetch_fn=None, host="192.168.0.7", notifier=None, **kw):
     return BatteryMonitor(
         host=host,
         fetch_fn=fetch_fn or (lambda h, p: PAGE),
@@ -25,6 +35,10 @@ def make_monitor(clock=None, fetch_fn=None, host="cam.local", notifier=None, **k
         fetch_interval=kw.get("fetch_interval", 30),
         expire_seconds=kw.get("expire_seconds", 75),
         notifier=notifier,
+        settings_notifier=kw.get("settings_notifier"),
+        mdns_resolve=kw.get("mdns_resolve"),
+        save_verified=kw.get("save_verified"),
+        load_verified=kw.get("load_verified"),
     )
 
 
@@ -48,7 +62,6 @@ def test_fetch_interval_and_expiry():
     assert len(calls) == 2  # 30秒で取得
 
     # 取得失敗後も最後の値は失効(75秒)まで保持
-    from ft_battery_bridge.fetch import FetchError
     def failing(h, p):
         raise FetchError("timeout")
     m._fetch_fn = failing  # 合成テストで取得関数を差し替え
@@ -64,7 +77,6 @@ def test_fetch_interval_and_expiry():
 def test_fetch_error_maps_to_failed():
     clock = FakeClock()
     def failing(h, p):
-        from ft_battery_bridge.fetch import FetchError
         raise FetchError("connection refused")
     m = make_monitor(clock=clock, fetch_fn=failing)
     snap = m.tick(clock.t)
@@ -81,7 +93,7 @@ def test_notifier_level_in_snapshot():
     clock = FakeClock()
     notifier = ThresholdNotifier((20, 10, 5), 25)
     def fetch_soc(soc: int):
-        return f"<script>window.__SOC={soc};</script>".encode()
+        return b"<script>window.__SOC=%d; http://nareface</script>" % soc
     values = iter([99, 20, 19])
     def fetch_fn(h, p):
         return fetch_soc(next(values))
@@ -93,9 +105,127 @@ def test_notifier_level_in_snapshot():
     assert m.tick(clock.t).notification_level is None
 
 
+def test_mdns_states_reported_separately():
+    clock = FakeClock()
+    page = b'<script>window.__SOC=99; window.__MDNS="nareface.local"; http://nareface</script>'
+    m = make_monitor(
+        clock=clock,
+        fetch_fn=lambda h, p: page,
+        mdns_resolve=lambda name: "192.168.0.7",
+    )
+    snap = m.tick(clock.t)
+    assert snap.mdns_name == "nareface.local"
+    assert snap.resolved_ip == "192.168.0.7"
+    assert snap.resolve_failed is False
+    assert snap.ip_match == IP_MATCH
+
+
+def test_mdns_resolve_failed_not_concluded_gone():
+    clock = FakeClock()
+    page = b'<script>window.__SOC=99; window.__MDNS="nareface.local"; http://nareface</script>'
+    m = make_monitor(
+        clock=clock,
+        fetch_fn=lambda h, p: page,
+        mdns_resolve=lambda name: None,
+        host="192.168.0.7",
+    )
+    snap = m.tick(clock.t)
+    assert snap.state == STATE_OK  # 解決失敗でも取得はOK（消失と断定しない）
+    assert snap.mdns_name == "nareface.local"
+    assert snap.resolved_ip is None
+    assert snap.resolve_failed is True
+    assert snap.ip_match == IP_UNKNOWN
+
+
+def test_mdns_mismatch():
+    clock = FakeClock()
+    page = b'<script>window.__SOC=99; window.__MDNS="nareface.local"; http://nareface</script>'
+    m = make_monitor(clock=clock, fetch_fn=lambda h, p: page, mdns_resolve=lambda name: "192.168.0.9")
+    snap = m.tick(clock.t)
+    assert snap.ip_match == IP_MISMATCH
+
+
+def test_verified_ip_saved_and_fallback_on_resolve_failure():
+    clock = FakeClock()
+    saved: list[str] = []
+    page = b'<script>window.__SOC=99; window.__MDNS="nareface.local"; http://nareface</script>'
+    detected = iter(["192.168.0.7", None])  # 2周目の自動検出は失敗
+
+    def resolve(name):
+        return None  # mDNS失敗
+
+    m = BatteryMonitor(
+        host="",
+        detect_fn=lambda: next(detected),
+        fetch_fn=lambda h, p: page,
+        clock=clock,
+        mdns_resolve=resolve,
+        save_verified=saved.append,
+    )
+    snap = m.tick(clock.t)
+    assert snap.verified_ip == "192.168.0.7"
+    assert saved == ["192.168.0.7"]  # 検証済みIPをローカル記憶（②）
+
+    clock.advance(30)
+    snap2 = m.tick(clock.t)
+    # 自動・mDNS失敗時は保存IPへフォールバック（③）
+    assert snap2.state == STATE_OK and snap2.verified_ip == "192.168.0.7"
+
+
+def test_manual_host_respected_over_detection():
+    clock = FakeClock()
+    seen = []
+    m = BatteryMonitor(
+        host="192.168.0.5",
+        detect_fn=lambda: "192.168.0.9",  # 自動検出結果は無視される
+        fetch_fn=lambda h, p: seen.append(h) or PAGE,
+        clock=clock,
+    )
+    m.tick(clock.t)
+    assert seen == ["192.168.0.5"]
+
+
+def test_load_verified_initial_state():
+    m = BatteryMonitor(host="", detect_fn=lambda: None, load_verified=lambda: "192.168.0.3")
+    snap = m.tick(1000.0)
+    assert snap.verified_ip == "192.168.0.3"
+
+
+def test_settings_alert_once_on_fw_change_with_name_change():
+    clock = FakeClock()
+    sn = SettingsNameNotifier()
+    pages = [
+        b'<script>window.__SOC=90; window.__VER="1.0.4c"; window.__MDNS="nareface.local"; http://nareface</script>',
+        b'<script>window.__SOC=88; window.__VER="1.0.5"; window.__MDNS="renamed.local"; http://nareface</script>',
+        b'<script>window.__SOC=87; window.__VER="1.0.5"; window.__MDNS="renamed.local"; http://nareface</script>',
+    ]
+    it = iter(pages)
+    m = make_monitor(clock=clock, fetch_fn=lambda h, p: next(it), settings_notifier=sn)
+    assert m.tick(clock.t).settings_alert is False  # 初回は基準記録のみ
+    clock.advance(30)
+    assert m.tick(clock.t).settings_alert is True  # FW変更+設定名変更 → 1回
+    clock.advance(30)
+    assert m.tick(clock.t).settings_alert is False  # 同じ状態では再通知しない
+
+
+def test_settings_alert_on_empty_name_after_fw_change():
+    clock = FakeClock()
+    sn = SettingsNameNotifier()
+    pages = [
+        b'<script>window.__SOC=90; window.__VER="1.0.4c"; window.__MDNS="nareface.local"; http://nareface</script>',
+        b'<script>window.__SOC=88; window.__VER="1.0.5"; http://nareface</script>',  # 設定名マーカー欠落
+    ]
+    it = iter(pages)
+    m = make_monitor(clock=clock, fetch_fn=lambda h, p: next(it), settings_notifier=sn)
+    m.tick(clock.t)
+    clock.advance(30)
+    assert m.tick(clock.t).settings_alert is True
+    assert m.tick(clock.t).mdns_name is None
+
+
 def test_detect_and_ip_change():
     clock = FakeClock()
-    hosts = iter(["cam1.local", "cam2.local"])
+    hosts = iter(["192.168.0.7", "192.168.0.8"])
     def detect_fn():
         return next(hosts)
     seen = []
@@ -104,15 +234,8 @@ def test_detect_and_ip_change():
         return PAGE
     m = BatteryMonitor(host="", detect_fn=detect_fn, fetch_fn=fetch_fn, clock=clock)
     m.tick(clock.t)
-    assert seen == ["cam1.local"]
-    # 取得失敗（IP変更想定）後の次のtickで再検出される
-    from ft_battery_bridge.fetch import FetchError
-    def failing(h, p):
-        seen.append(h)
-        raise FetchError("gone")
-    m._fetch_fn = failing
+    assert seen == ["192.168.0.7"]
+    # 自動検出は毎tick実行され設定変更（IP変更）を反映する
     clock.advance(30)
-    m.tick(clock.t)  # キャッシュされた cam1 で失敗
-    clock.advance(30)
-    m.tick(clock.t)  # 失敗状態なので再検出 → cam2 を照会
-    assert seen[-1] == "cam2.local"
+    m.tick(clock.t)
+    assert seen[-1] == "192.168.0.8"

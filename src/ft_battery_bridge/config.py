@@ -12,9 +12,9 @@ from pathlib import Path
 
 APP_DIR_NAME = "FTBatteryBridge"
 
-# Baballonia の /face エンドポイント形式は一次資料で未確認（保留）。
-# 既定値は保守的なローカルURL。検出失敗時は手動ホストにフォールバックする。
-DEFAULT_BABALLONIA_FACE_URL = "http://127.0.0.1:8090/face"
+# Baballonia 設定ファイル（LocalSettings.json）の位置。空なら既定位置
+# （%APPDATA%/ProjectBabble/ApplicationData/LocalSettings.json）を使う。
+# 架空の /face HTTP エンドポイント要求は廃止済み。
 
 # XSOverlay 公式 WebSocket（2026-12-17 確認: overview ページ）
 DEFAULT_XSOVERLAY_WS_URL = "ws://localhost:42070/?client=FTBatteryBridge"
@@ -29,7 +29,7 @@ class Settings:
     device_host: str = ""  # 手動指定のLAN内IPまたはホスト名
     device_port: int = 80
     use_baballonia_detection: bool = True
-    baballonia_face_url: str = DEFAULT_BABALLONIA_FACE_URL
+    baballonia_settings_path: str = ""  # 空なら既定位置（アプリの標準保存場所）
     thresholds: list[int] = field(default_factory=lambda: [20, 10, 5])
     reenable_at: int = 25
     fetch_interval_seconds: int = 30

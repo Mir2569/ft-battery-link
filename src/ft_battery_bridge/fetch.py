@@ -2,9 +2,14 @@
 
 - 指定 host/port へ GET / のみ。3xx は失敗扱いとし追跡しない
   （リダイレクトや LAN 外への機器照会を避ける）
-- 先頭 prefix_bytes（既定256）バイトだけ読む
-- 解決されるIPが私用範囲（LAN内/ループバック）でないホストは拒否
-- 映像・設定全文・認証情報は取得しない（先頭バイトのみ）
+- 先頭 prefix_bytes（既定256）バイトだけ読む。映像・設定全文・認証情報を
+  取得保存しない
+- 名前解決は socket.getaddrinfo で全候補を確認し、IPv4 私用ネットワーク
+  （10/8・172.16/12・192.168/16）に全て解決される場合のみ許容する。
+  公開IP混在は拒否、ループバックは機器接続先として拒否する
+- 検証済みのIPリテラルへ直接接続し、接続時の再名前解決（DNS再バインディング）を避ける
+- 機器識別: 先頭256バイトに識別マーカー "http://nareface" がない応答は
+  FT機器ページとして認めない（別機器拒否）。ただし「消失」とは断定しない
 """
 from __future__ import annotations
 
@@ -16,41 +21,82 @@ from .soc import PREFIX_BYTES
 
 USER_AGENT = "ft-battery-bridge/0.1.0 (personal battery display tool)"
 
+# 機器接続先として許す IPv4 私用ネットワーク（明示列挙。is_private は
+# 特殊用途アドレスを含むため使用しない）
+LAN_NETWORKS = (
+    ipaddress.IPv4Network("10.0.0.0/8"),
+    ipaddress.IPv4Network("172.16.0.0/12"),
+    ipaddress.IPv4Network("192.168.0.0/16"),
+)
+
+# 実測の機器ページに存在する識別マーカー（2026-12-17）
+DEVICE_MARKER = b"http://nareface"
+
 
 class FetchError(Exception):
-    """取得失敗（接続・ステータス・LAN外拒否など）。"""
+    """取得失敗（接続・ステータス・LAN外拒否・機器識別失敗など）。"""
+
+
+def resolve_lan_ip(host: str) -> str | None:
+    """ホストが IPv4 私用LAN範囲のみに解決されるならそのIPを返す。
+
+    全解決候補を確認し、1つでもLAN外（公開・ループバック・リンクローカル・
+    マルチキャスト等）があれば None を返す（安全側に拒否）。
+    """
+    if not host:
+        return None
+    try:
+        infos = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
+    except (socket.gaierror, OSError, UnicodeError):
+        return None
+    ips = []
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            addr = ipaddress.IPv4Address(ip_str)
+        except ValueError:
+            return None
+        if not any(addr in net for net in LAN_NETWORKS):
+            return None
+        ips.append(ip_str)
+    if not ips:
+        return None
+    return ips[0]
 
 
 def resolve_is_lan(host: str) -> bool:
-    """ホストが LAN 内（私用IP/ループバック）に解決されるか。"""
-    try:
-        ip = socket.gethostbyname(host)
-    except socket.gaierror:
-        return False
-    try:
-        addr = ipaddress.ip_address(ip)
-    except ValueError:
-        return False
-    return addr.is_private or addr.is_loopback
+    """（互換）ホストが LAN 内のみ解決されるか。ループバックは拒否。"""
+    return resolve_lan_ip(host) is not None
 
 
 def fetch_prefix(
     host: str,
-    port: int,
+    port: int = 80,
     timeout: float = 5.0,
     prefix_bytes: int = PREFIX_BYTES,
+    require_marker: bool = True,
 ) -> bytes:
-    """GET / の先頭 prefix_bytes を返す。失敗は FetchError。"""
-    if not resolve_is_lan(host):
-        raise FetchError(f"LAN内解決できないホストは照会しません: {host}")
-    conn = http.client.HTTPConnection(host, port, timeout=timeout)
+    """GET / の先頭 prefix_bytes を返す。失敗は FetchError。
+
+    require_marker: 先頭部分に機器識別マーカーが無ければ別機器扱いで拒否。
+    （取得失敗・未対応を「消失」と断定しないための識別）
+    """
+    if not isinstance(port, int) or not (1 <= port <= 65535):
+        raise FetchError(f"ポートが範囲外: {port}")
+    ip = resolve_lan_ip(host)
+    if ip is None:
+        raise FetchError(f"LAN内IPv4に解決できないホストは照会しません: {host}")
+    conn = http.client.HTTPConnection(ip, port, timeout=timeout)
     try:
         conn.request("GET", "/", headers={"User-Agent": USER_AGENT, "Accept": "text/html"})
         resp = conn.getresponse()
         if resp.status != 200:
             # 3xx（リダイレクト）も失敗扱い。別の機器照会にしない。
             raise FetchError(f"HTTPステータス {resp.status}（200のみ許容）")
-        return resp.read(prefix_bytes)
+        data = resp.read(prefix_bytes)
+        if require_marker and DEVICE_MARKER not in data:
+            raise FetchError("機器識別マーカーなし（FT機器ページとは確認できません。消失は断定しません）")
+        return data
     except (OSError, http.client.HTTPException) as exc:
         raise FetchError(str(exc)) from exc
     finally:

@@ -8,16 +8,23 @@ from __future__ import annotations
 
 import re
 
-_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)([a-z]*)$")
+# ASCII数字のみ（\d は全角数字を受理するため [0-9]）。先頭ゼロ禁止、
+# 各数値は6桁まで（極端に長い数値の負荷防止）、接尾辞は小文字字母。
+# 実機では window.__VER が前後空白付きで現れるため、まず前後空白を除き、
+# fullmatch で残った余分文字・内部空白・不正形式を拒否する。
+_VERSION_RE = re.compile(
+    r"(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})([a-z]*)"
+)
 
 VersionTuple = tuple[int, int, int, str]
 
 
 def parse_version(text: str) -> VersionTuple | None:
-    """"1.0.4c" -> (1, 0, 4, "c")。不正形式は None。"""
+    """"1.0.4c" -> (1, 0, 4, "c")。前後空白は除く。不正形式（先頭ゼロ・全角・
+    内部空白・余分文字等）は None。"""
     if not isinstance(text, str):
         return None
-    m = _VERSION_RE.match(text.strip())
+    m = _VERSION_RE.fullmatch(text.strip())
     if m is None:
         return None
     major, minor, patch, suffix = m.groups()
