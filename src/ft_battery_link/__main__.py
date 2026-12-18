@@ -17,13 +17,14 @@ from .gui import App
 from .local_http import LocalBatteryServer
 from .migration import migrate_legacy
 from .notify import SettingsNameNotifier, ThresholdNotifier
-from .single_instance import acquire, release
+from .single_instance import acquire, release, signal_existing
 from .state import load_verified_ip, save_verified_ip
 from .xsoverlay import XSOverlayClient
 
 
 def main() -> int:
     if not acquire():
+        signal_existing()
         print("既に起動しています（多重起動防止）")
         return 0
 

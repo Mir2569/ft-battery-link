@@ -2,6 +2,7 @@
 
 ## 未リリース / Unreleased
 
+- #51, #52 GUI イベントループの例外耐性向上、64bit `HWND` 対応、自動起動ロールバック精度改善、多重起動時の既存ウィンドウ復元、トレイメニュー・`status_line`・動的ラベルの言語切替追従、動的折り返し幅と `0%` ゲージマーカー修正を実施。Improved GUI event-loop resilience, 64-bit `HWND` handling, auto-start failure rollback, single-instance window activation, language switching for tray menu / `status_line` / dynamic labels, dynamic label wrapping, and `0%` gauge markers.
 - #47, #48, #53, #54 機器取得のチャンク負サイズ/全体デッドライン・`soc.py` 境界強化、ローカル HTTP の `Origin: null` PNA 非付与・Keep-Alive/未定義メソッド・同時接続制御、ポーリング毎秒 DNS 削減・`reenable_at` 復帰・BOM/一時ファイル/FW/バージョン/通知修正、XSOverlay 終了時タスク回収・`patch_guard` 検証強化を実施。Hardened device fetch chunk/deadline and `soc.py` boundaries, tightened local HTTP `Origin: null` PNA, Keep-Alive, unknown methods and concurrency, reduced per-second host detection/DNS polling, restored `reenable_at` on threshold changes, fixed BOM/temp-file/FW/version/notifier edge cases, and improved XSOverlay task cleanup and `patch_guard` verification.
 - #42 正式名称を FT Battery Link に決定。旧インストーラー版はデータを残して削除し、新版の初回通常起動で設定と機器情報を移行します。自動起動は再選択してください。Renamed the app to FT Battery Link. Uninstall the previous installer edition while keeping its data. The first normal launch imports settings and remembered device data. Re-enable auto-start if needed.
 
