@@ -1,0 +1,18 @@
+{
+  "jsonid": "vrresources",
+  "statusicons": {
+    "FT": {
+      "Prop_NamedIconPathDeviceOff_String": "{ftbatterylink}/icons/ft_off.png",
+      "Prop_NamedIconPathDeviceSearching_String": "{ftbatterylink}/icons/ft_ready.png",
+      "Prop_NamedIconPathDeviceSearchingAlert_String": "{ftbatterylink}/icons/ft_alert.png",
+      "Prop_NamedIconPathDeviceReady_String": "{ftbatterylink}/icons/ft_ready.png",
+      "Prop_NamedIconPathDeviceReadyAlert_String": "{ftbatterylink}/icons/ft_alert.png",
+      "Prop_NamedIconPathDeviceNotReady_String": "{ftbatterylink}/icons/ft_off.png",
+      "Prop_NamedIconPathDeviceStandby_String": "{ftbatterylink}/icons/ft_off.png",
+      "Prop_NamedIconPathDeviceAlertLow_String": "{ftbatterylink}/icons/ft_alert.png"
+    },
+    "GenericTracker": {
+      "Alias": "FT"
+    }
+  }
+}

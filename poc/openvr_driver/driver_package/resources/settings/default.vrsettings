@@ -1,0 +1,12 @@
+{
+  "driver_ftbatterylink": {
+    "enable": true,
+    "loadPriority": -10,
+    "blocked_by_safe_mode": false,
+    "device_class": "generic_tracker",
+    "pose_is_valid": false,
+    "state_file_path": "",
+    "poll_interval_ms": 1000,
+    "default_ttl_seconds": 75
+  }
+}
