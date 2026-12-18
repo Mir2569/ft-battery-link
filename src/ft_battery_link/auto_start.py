@@ -12,7 +12,7 @@ import ntpath
 import sys
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-VALUE_NAME = "FTBatteryBridge"
+VALUE_NAME = "FTBatteryLink"
 MINIMIZED_FLAG = "--minimized"
 
 

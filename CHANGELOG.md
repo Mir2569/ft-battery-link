@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #42 正式名称を FT Battery Link に決定。旧インストーラー版はデータを残して削除し、新版の初回通常起動で設定と機器情報を移行します。自動起動は再選択してください。Renamed the app to FT Battery Link. Uninstall the previous installer edition while keeping its data. The first normal launch imports settings and remembered device data. Re-enable auto-start if needed.
+
 - #39 自動起動有効時に最小化状態（タスクトレイのみ）で起動できる設定（`auto_start_minimized`・`--minimized` 登録、トレイ不可時の通常表示フォールバック、インストーラーの既存 `--minimized` 維持・解除対応）を追加。Added an option (`auto_start_minimized` / `--minimized` Run-key registration) to start minimized to the system tray when auto-start is enabled, with a normal-window fallback when tray support is unavailable and installer preservation/removal support.
 - #38 日英セットアップとポータブル ZIP を追加。インストール前にショートカットと自動起動の選択を表示し、アンインストール時は保存データがある場合のみ削除を確認。Added a bilingual installer and portable ZIP. Setup shows shortcut and auto-start choices before installation. Uninstall prompts for data removal only when saved data exists.
 - #35 XSOverlay 通知（`SendNotification` の `useBase64Icon` / `icon`、失敗時フォールバック付き）および互換ローカル HTTP（`GET /icon.png`、厳格 Host/Origin 検証・`HTTP_ACTIVE` 非影響）でオリジナルアプリアイコンを提供。Attached the original app icon to XSOverlay notifications (`useBase64Icon` / `icon` with safe fallback) and exposed `GET /icon.png` on the optional local HTTP server with the same Host/Origin protections and without affecting `HTTP_ACTIVE`.

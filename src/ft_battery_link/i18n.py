@@ -3,7 +3,7 @@ from __future__ import annotations
 
 STRINGS: dict[str, dict[str, str]] = {
     "ja": {
-        "app_title": "FT Battery Bridge（仮称）",
+        "app_title": "FT Battery Link",
         "battery": "ナレトラ 残量",
         "state_ok": "接続OK",
         "state_failed": "接続失敗",
@@ -97,7 +97,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "gauge_alerts": "通知: {levels}",
     },
     "en": {
-        "app_title": "FT Battery Bridge (working title)",
+        "app_title": "FT Battery Link",
         "battery": "NareTra battery",
         "state_ok": "Connected",
         "state_failed": "Connection failed",

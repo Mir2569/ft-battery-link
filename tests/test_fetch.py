@@ -2,7 +2,7 @@ import socket
 
 import pytest
 
-from ft_battery_bridge import fetch
+from ft_battery_link import fetch
 
 PAGE = b'<html><script>window.__SOC=99; http://nareface</script>'
 
@@ -139,7 +139,7 @@ def test_fetch_prefix_marker_missing_rejects_other_device(fake_dns, monkeypatch)
     (b'window.__SOC=43;http://nareface', 43),
 ])
 def test_device_prefix(fake_dns, monkeypatch, page, expected):
-    from ft_battery_bridge.engine import BatteryMonitor
+    from ft_battery_link.engine import BatteryMonitor
 
     fake_dns(["10.0.0.7"])
     response = FakeResponse(200, page)

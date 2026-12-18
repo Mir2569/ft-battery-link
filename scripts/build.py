@@ -28,15 +28,15 @@ def build_portable() -> Path:
             "PyInstaller",
             "--clean",
             "--noconfirm",
-            "ft-battery-bridge.spec",
+            "ft-battery-link.spec",
         ],
         cwd=ROOT,
         check=True,
     )
-    exe = DIST / "ft-battery-bridge.exe"
+    exe = DIST / "ft-battery-link.exe"
     if not exe.exists():
         raise SystemExit("EXEが生成されませんでした")
-    zip_path = DIST / "FT-Battery-Bridge-Portable.zip"
+    zip_path = DIST / "FT-Battery-Link-Portable.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(exe, arcname=exe.name)
         for name in ("LICENSE", "docs/third_party_licenses.md"):
@@ -62,7 +62,7 @@ def build_portable() -> Path:
 
 def build_setup(portable: Path, compiler: str) -> Path:
     # アプリを起動せずに版を取得し、今回のZIPの内容だけを同梱する
-    module = ast.parse((ROOT / "src/ft_battery_bridge/__init__.py").read_text(encoding="utf-8"))
+    module = ast.parse((ROOT / "src/ft_battery_link/__init__.py").read_text(encoding="utf-8"))
     version = next(ast.literal_eval(node.value) for node in module.body
                    if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
                    and node.targets[0].id == "__version__")
@@ -79,7 +79,7 @@ def build_setup(portable: Path, compiler: str) -> Path:
             )
         subprocess.run([compiler, f"/DAppVersion={version}", f"/DPayload={payload}",
                         f"/O{temp}", str(ROOT / "scripts/setup.iss")], check=True)
-        setup = DIST / "FT-Battery-Bridge-Setup.exe"
+        setup = DIST / "FT-Battery-Link-Setup.exe"
         (Path(temp) / setup.name).replace(setup)
     return setup
 

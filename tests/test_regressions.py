@@ -6,13 +6,13 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from ft_battery_bridge import __main__ as entry, auto_start, config, discovery, gui, state
-from ft_battery_bridge.engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED
-from ft_battery_bridge.fetch import FetchError, fetch_prefix
-from ft_battery_bridge.mdns import mdns_full_name
-from ft_battery_bridge.notify import SettingsNameNotifier, ThresholdNotifier
-from ft_battery_bridge.soc import extract
-from ft_battery_bridge.xsoverlay import XSOverlayClient
+from ft_battery_link import __main__ as entry, auto_start, config, discovery, gui, state
+from ft_battery_link.engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED
+from ft_battery_link.fetch import FetchError, fetch_prefix
+from ft_battery_link.mdns import mdns_full_name
+from ft_battery_link.notify import SettingsNameNotifier, ThresholdNotifier
+from ft_battery_link.soc import extract
+from ft_battery_link.xsoverlay import XSOverlayClient
 
 
 @pytest.mark.parametrize("value", ["99.5", "-2", "50abc", "９９", "20_"])

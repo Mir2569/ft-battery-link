@@ -5,13 +5,13 @@ import sys
 import time
 import types
 
-from ft_battery_bridge.icons import asset_path
-from ft_battery_bridge.xsoverlay import XSOverlayClient, build_notification_message
+from ft_battery_link.icons import asset_path
+from ft_battery_link.xsoverlay import XSOverlayClient, build_notification_message
 
 
 def test_envelope_matches_official_docs():
-    msg = build_notification_message("FTBatteryBridge", "残量20%以下", timeout=5)
-    assert msg["sender"] == "FTBatteryBridge"
+    msg = build_notification_message("FTBatteryLink", "残量20%以下", timeout=5)
+    assert msg["sender"] == "FTBatteryLink"
     assert msg["target"] == "xsoverlay"
     assert msg["command"] == "SendNotification"
     # 資料: jsonData は JSON 文字列（ネストオブジェクトではない）

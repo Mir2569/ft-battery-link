@@ -8,10 +8,10 @@ from unittest.mock import MagicMock
 from PIL import Image
 import pytest
 
-from ft_battery_bridge import config, gui, icons
-from ft_battery_bridge.engine import BatterySnapshot, STATE_FAILED, STATE_OK
-from ft_battery_bridge.fw import FwResult, STATE_CANNOT_VERIFY
-from ft_battery_bridge.i18n import t
+from ft_battery_link import config, gui, icons
+from ft_battery_link.engine import BatterySnapshot, STATE_FAILED, STATE_OK
+from ft_battery_link.fw import FwResult, STATE_CANNOT_VERIFY
+from ft_battery_link.i18n import t
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,9 +86,9 @@ def test_icon_assets_and_spec_configured():
         assert png.size == (256, 256)
         assert png.mode == "RGBA"
 
-    spec_text = (ROOT / "ft-battery-bridge.spec").read_text(encoding="utf-8")
-    assert "('src/ft_battery_bridge/assets', 'ft_battery_bridge/assets')" in spec_text
-    assert "icon='src/ft_battery_bridge/assets/app_icon.ico'" in spec_text
+    spec_text = (ROOT / "ft-battery-link.spec").read_text(encoding="utf-8")
+    assert "('src/ft_battery_link/assets', 'ft_battery_link/assets')" in spec_text
+    assert "icon='src/ft_battery_link/assets/app_icon.ico'" in spec_text
 
 
 def test_detect_and_resolve_system_theme(monkeypatch):

@@ -1,6 +1,6 @@
 """検証済み最終IPのローカルのみ記憶。
 
-保存先: %APPDATA%/FTBatteryBridge/state.json（このPCのローカルのみ。
+保存先: %APPDATA%/FTBatteryLink/state.json（このPCのローカルのみ。
 外部送信・同期しない）。reboot後も自動検出失敗時のフォールバックに使う。
 
 保存・読出は IPv4 私用ネットワークリテラルのみ受理する（改ざん・破損
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .fetch import LAN_NETWORKS
 
-APP_DIR_NAME = "FTBatteryBridge"
+APP_DIR_NAME = "FTBatteryLink"
 
 
 def state_path() -> Path:

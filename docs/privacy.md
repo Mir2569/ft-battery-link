@@ -10,7 +10,9 @@
 
 ## ローカルに保存する情報
 
-- `%APPDATA%\FTBatteryBridge\settings.json`: 秘密情報や認証情報は含みませんが、以下のアプリ設定値を保存します（`baballonia_settings_path` や `fw_registry_path` にはローカルファイルパス、`device_host` には手動入力した LAN 内 IP / ホスト名を含み得るため、外部共有時は注意してください）:
+旧版の `%APPDATA%\FTBatteryBridge` から設定と機器情報を移行すると、再取り込み防止用の空ファイル `%APPDATA%\FTBatteryLink\.migration-complete` が残ります。新版のデータ削除後もこの印と旧ファイルは残ります。完全に削除する場合は両版の利用終了後に旧ファイルと印も削除してください。
+
+- `%APPDATA%\FTBatteryLink\settings.json`: 秘密情報や認証情報は含みませんが、以下のアプリ設定値を保存します（`baballonia_settings_path` や `fw_registry_path` にはローカルファイルパス、`device_host` には手動入力した LAN 内 IP / ホスト名を含み得るため、外部共有時は注意してください）:
   - `language`（表示言語）
   - `theme`（GUI テーマ: `system` / `dark` / `light`）
   - `device_host`, `device_port`（手動指定の接続先ホスト・ポート）
@@ -20,10 +22,10 @@
   - `xsoverlay_ws_url`（ループバック WebSocket URL のみ受理）
   - `wrist_battery_display`（保留中の手首表示フラグ。公式 API 未確認のため既定無効）
   - `fw_auto_check`, `fw_check_interval_hours`, `fw_registry_path`（FW 定期確認設定・ローカルレジストリパス）
-  - `auto_start`（保存時の設定。EXE起動時はセットアップと共通の HKCU Run の FTBatteryBridge 登録を優先）
+  - `auto_start`（保存時の設定。EXE起動時はセットアップと共通の HKCU Run の FTBatteryLink 登録を優先）
   - `auto_start_minimized`（自動起動時の最小化・タスクトレイのみ起動設定。EXE起動時は HKCU Run の `--minimized` 登録も参照）
   - `local_http_enabled`（互換ローカル HTTP 機能の有効設定）
-- `%APPDATA%\FTBatteryBridge\state.json`: 残量取得に成功した LAN 内 IP（検証済み最終 IP）と確認日時。この PC のローカルのみで、外部送信・同期しません
+- `%APPDATA%\FTBatteryLink\state.json`: 残量取得に成功した LAN 内 IP（検証済み最終 IP）と確認日時。この PC のローカルのみで、外部送信・同期しません
 - Baballonia の `LocalSettings.json` を最大 1 MiB までローカルで解析し、使用するのは `LastOpenedFaceCamera` キーの値だけです。設定全文・認証情報を保存しません
 - バックアップ（将来の許可パッチ用基盤のみ）: `backups/` ローカル。リポジトリに含めません
 
@@ -49,7 +51,9 @@
 
 ## Information Stored Locally
 
-- `%APPDATA%\FTBatteryBridge\settings.json`: stores no secrets or credentials, and persists the following application settings (`baballonia_settings_path` and `fw_registry_path` may contain local file paths, and `device_host` may contain a manually entered LAN IP/hostname, so inspect before sharing):
+Importing settings and device data from `%APPDATA%\FTBatteryBridge` leaves an empty `%APPDATA%\FTBatteryLink\.migration-complete` marker to prevent re-import. The marker and original files remain after deleting the new data. For complete removal, delete the originals and marker after retiring both versions.
+
+- `%APPDATA%\FTBatteryLink\settings.json`: stores no secrets or credentials, and persists the following application settings (`baballonia_settings_path` and `fw_registry_path` may contain local file paths, and `device_host` may contain a manually entered LAN IP/hostname, so inspect before sharing):
   - `language` (UI language)
   - `theme` (GUI theme: `system` / `dark` / `light`)
   - `device_host`, `device_port` (manual target host and port)
@@ -59,10 +63,10 @@
   - `xsoverlay_ws_url` (loopback WebSocket URLs only)
   - `wrist_battery_display` (held wrist-display flag; disabled by default because no official API exists)
   - `fw_auto_check`, `fw_check_interval_hours`, `fw_registry_path` (periodic FW check settings and local registry path)
-  - `auto_start` (saved preference. The EXE reads the shared FTBatteryBridge entry in HKCU Run at startup)
+  - `auto_start` (saved preference. The EXE reads the shared FTBatteryLink entry in HKCU Run at startup)
   - `auto_start_minimized` (start minimized to system tray on auto-start; the EXE also reads `--minimized` from the HKCU Run entry at startup)
   - `local_http_enabled` (optional local HTTP compatibility server toggle)
-- `%APPDATA%\FTBatteryBridge\state.json`: stores the last LAN IPv4 that succeeded in reading battery state (verified last IP) and verification timestamp locally on this PC only; never sent or synced externally
+- `%APPDATA%\FTBatteryLink\state.json`: stores the last LAN IPv4 that succeeded in reading battery state (verified last IP) and verification timestamp locally on this PC only; never sent or synced externally
 - Baballonia's `LocalSettings.json` is parsed locally up to 1 MiB, reading only `LastOpenedFaceCamera`; full settings and credentials are never stored
 - Backups (foundation only for any future authorized patch): stored locally in `backups/` and excluded from the repository
 

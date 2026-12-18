@@ -1,4 +1,4 @@
-from ft_battery_bridge.version import compare, is_newer, parse_version
+from ft_battery_link.version import compare, is_newer, parse_version
 
 
 def test_parse_basic():

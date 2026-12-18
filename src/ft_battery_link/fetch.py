@@ -19,7 +19,7 @@ import socket
 from .mdns import mdns_full_name
 from .soc import PREFIX_BYTES, extract
 
-USER_AGENT = "ft-battery-bridge/0.1.0 (personal battery display tool)"
+USER_AGENT = "ft-battery-link/0.1.0"
 
 # 機器接続先として許す IPv4 私用ネットワーク（明示列挙。is_private は
 # 特殊用途アドレスを含むため使用しない）

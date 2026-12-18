@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ft_battery_bridge import __main__ as entry, auto_start
+from ft_battery_link import __main__ as entry, auto_start
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ])
 def test_auto_start_on_launch(monkeypatch, frozen, preview, saved, registered, expected):
     monkeypatch.setattr(sys, "frozen", frozen, raising=False)
-    monkeypatch.setattr(sys, "argv", ["bridge", "--preview"] if preview else ["bridge"])
+    monkeypatch.setattr(sys, "argv", ["link", "--preview"] if preview else ["link"])
     read = MagicMock(return_value=registered)
     read_min = MagicMock(return_value=False)
     load = MagicMock(return_value=entry.Settings(auto_start=saved, use_baballonia_detection=False))
@@ -37,7 +37,7 @@ def test_auto_start_on_launch(monkeypatch, frozen, preview, saved, registered, e
 
 def test_auto_start_minimized_synced_on_launch(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "argv", ["bridge"])
+    monkeypatch.setattr(sys, "argv", ["link"])
     monkeypatch.setattr(entry, "registered_here", lambda: True)
     monkeypatch.setattr(entry, "registered_minimized", lambda: True)
     monkeypatch.setattr(
@@ -59,11 +59,11 @@ def test_registration_follows_only_current_exe(monkeypatch):
     monkeypatch.setitem(sys.modules, "winreg", registry)
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", "X:/テスト App/Bridge.exe")
-    registry.QueryValueEx.return_value = (r'"x:\テスト App\bridge.exe"', registry.REG_SZ)
+    monkeypatch.setattr(sys, "executable", "X:/テスト App/Link.exe")
+    registry.QueryValueEx.return_value = (r'"x:\テスト App\link.exe"', registry.REG_SZ)
     assert auto_start.registered_here()
     assert not auto_start.registered_minimized()
-    monkeypatch.setattr(sys, "executable", "X:/Moved/Bridge.exe")
+    monkeypatch.setattr(sys, "executable", "X:/Moved/Link.exe")
     assert not auto_start.registered_here()
     assert not auto_start.registered_minimized()
     assert auto_start.disable()
@@ -78,6 +78,9 @@ def test_registration_follows_only_current_exe(monkeypatch):
     assert auto_start.registered_minimized()
     assert auto_start.disable()
     registry.DeleteValue.assert_called_once()
+    assert registry.DeleteValue.call_args.args[1] == "FTBatteryLink"
+    assert registry.SetValueEx.call_args.args[1] == "FTBatteryLink"
+    assert registry.QueryValueEx.call_args.args[1] == "FTBatteryLink"
     registry.QueryValueEx.side_effect = FileNotFoundError
     assert not auto_start.registered_here()
     assert not auto_start.registered_minimized()
@@ -93,9 +96,9 @@ def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch):
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
     monkeypatch.setattr(build, "DIST", tmp_path)
-    portable = tmp_path / "FT-Battery-Bridge-Portable.zip"
+    portable = tmp_path / "FT-Battery-Link-Portable.zip"
     (tmp_path / "unrelated.txt").write_bytes(b"private")
-    files = {"ft-battery-bridge.exe", "LICENSE", "lib/pystray/__init__.py", "licenses/six/LICENSE"}
+    files = {"ft-battery-link.exe", "LICENSE", "lib/pystray/__init__.py", "licenses/six/LICENSE"}
     with zipfile.ZipFile(portable, "w") as archive:
         for name in files:
             archive.writestr(name, b"sample")
@@ -109,7 +112,7 @@ def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch):
             assert phrase in notice and notice.endswith("\n\nsample")
         assert {p.relative_to(payload).as_posix() for p in payload.rglob("*") if p.is_file()} == files
         output = Path(cmd[3].removeprefix("/O"))
-        (output / "FT-Battery-Bridge-Setup.exe").write_bytes(b"abc")
+        (output / "FT-Battery-Link-Setup.exe").write_bytes(b"abc")
 
     monkeypatch.setattr(build.subprocess, "run", compile_setup)
     setup = build.build_setup(portable, "ISCC.exe")
