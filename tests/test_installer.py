@@ -120,3 +120,38 @@ def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch):
     lines = (tmp_path / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
     assert len(lines) == 2 and lines[0].endswith("  " + portable.name)
     assert lines[1] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  " + setup.name
+
+
+def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
+    run_text = (ROOT / "run.py").read_text(encoding="utf-8")
+    spec_text = (ROOT / "ft-battery-link.spec").read_text(encoding="utf-8")
+    iss_text = (ROOT / "scripts/setup.iss").read_text(encoding="utf-8-sig")
+
+    assert "sys.dont_write_bytecode = True" in run_text
+    assert "('B', None, 'OPTION')" in spec_text
+    assert "('src/ft_battery_link/data', 'ft_battery_link/data')" in spec_text
+    assert "excludes=['pystray']" in spec_text
+    assert "[UninstallDelete]" in iss_text
+    assert r"{app}\lib\pystray\__pycache__" in iss_text
+    assert r"{app}\lib\pystray\_util\__pycache__" in iss_text
+
+
+def test_build_portable_is_atomic_on_error(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("build", ROOT / "scripts/build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    monkeypatch.setattr(build, "DIST", tmp_path)
+    (tmp_path / "ft-battery-link.exe").write_bytes(b"exe")
+    monkeypatch.setattr(build.subprocess, "run", lambda *a, **k: None)
+
+    class _BadDist:
+        files = []
+
+        def locate_file(self, p):
+            return tmp_path / p
+
+    monkeypatch.setattr(build, "distribution", lambda _name: _BadDist())
+    with pytest.raises(RuntimeError):
+        build.build_portable()
+    assert not (tmp_path / "FT-Battery-Link-Portable.zip").exists()
+    assert list(tmp_path.glob("*.tmp")) == []

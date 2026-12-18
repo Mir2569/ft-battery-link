@@ -3,6 +3,8 @@ import sys
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
+    # ユーザー書き込み可能な lib/pystray へ __pycache__ を残さない（アンインストール残留防止）
+    sys.dont_write_bytecode = True
     # トレイライブラリは利用者が交換できるように EXE の外に置く
     sys.path.append(str(Path(sys.executable).parent / "lib"))
 else:

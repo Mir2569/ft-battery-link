@@ -1,5 +1,7 @@
 # 第三者ライセンス
 
+[README](../README.md) | [English](#third-party-licenses) | 日本語
+
 本アプリの同梱・再配布物とそれぞれのライセンス。アプリ本体コードは MIT（LICENSE）。
 
 ## 実行時依存
@@ -17,7 +19,7 @@ Dependabot / Renovate 等で依存バージョンを更新する際は、`import
 
 ## ライブラリの交換 / Library replacement
 
-インストール先とZIPの LICENSE はアプリ本体用。licenses/ に上記3パッケージ、six、PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
+インストール先とZIPの LICENSE はアプリ本体用。licenses/ に上記4パッケージと PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
 
 Both editions include the application LICENSE and upstream texts in licenses/. See licenses/pystray/COPYING and COPYING.LGPL for GPLv3 and LGPLv3. Exit the app, replace lib/pystray with a compatible modified copy and restart. Modification and reverse engineering for debugging such changes are permitted.
 
@@ -42,3 +44,49 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 ## 商標・第三者資産
 
 NareMotion・Baballonia・NareFace・XSOverlay のロゴやファイルは無許諾転用しない。本リポジトリは自作コード・自作アイコン・テキストのみを含む。
+
+---
+
+# Third-Party Licenses
+
+[README](../README.en.md) | [日本語](#第三者ライセンス) | English
+
+Bundled and redistributed components of this application and their respective licenses. The application's own code is MIT (`LICENSE`).
+
+## Runtime dependencies
+
+| package | version | license | Purpose |
+|---|---|---|---|
+| websockets | 17.4 | BSD-3-Clause | Official XSOverlay WebSocket client |
+| pystray | 0.19.5 | LGPLv3 | System tray residency (unmodified source bundled under `lib/pystray` in both editions) |
+| Pillow | 13.0.0 | MIT-CMU | App icon and dynamic tray icon rendering |
+| six | 1.17.0 | MIT | Runtime dependency of `pystray` (bundled in the EXE; license text included in `licenses/six/`) |
+
+License metadata is verified against installed packages from pinned requirements (`requirements.txt` / `requirements-dev.txt`, checked via `importlib.metadata` on 2026-12-18):
+`websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`).
+When updating dependencies via Dependabot or Renovate, re-verify `importlib.metadata` and the bundled license texts.
+
+## Library replacement
+
+Both editions include the application `LICENSE` and upstream license texts for the 4 runtime packages above plus PyInstaller under `licenses/`. See `licenses/pystray/COPYING` and `COPYING.LGPL` for GPLv3 and LGPLv3. Exit the app, replace `lib/pystray` with a compatible modified copy, and restart. Modification and reverse engineering for debugging such changes are permitted.
+
+## Standard Library (Python Software Foundation)
+
+`tkinter`, `http.client`, `socket`, `ipaddress`, `hashlib`, `json`, `threading`, `winreg` — PSF License. PyInstaller bundles the Python runtime into the executable.
+
+## Build tools
+
+- **Inno Setup 6** (Jordan Russell / Martijn Laan): [Inno Setup License](https://jrsoftware.org/files/is/license.txt) ([6.4.3 text](https://github.com/jrsoftware/issrc/blob/is-6_4_3/license.txt)). The compiler is used only at build time; the setup edition includes the installation and removal code with its copyright notices and website addresses intact. The portable ZIP does not include the Inno Setup runtime.
+- **PyInstaller** (`6.22.3`): `GPLv2-or-later with a special exception`. The build tool itself is used only at build time, while the generated EXE contains the PyInstaller bootloader whose license text is included under `licenses/pyinstaller/` in both editions. Under its special exception, the MIT-licensed application bundled with PyInstaller may be distributed without becoming subject to GPL (excerpted in `docs/investigation.md`, checked 2026-12-18).
+- `pyinstaller-hooks-contrib` / `altgraph` / `pefile` / `pywin32-ctypes`: build time only, governed by their respective bundled licenses.
+- `pytest` / `Pygments` / `pluggy`, etc.: development/testing time only.
+
+## External apps referenced (not bundled)
+
+- **Baballonia**: "Babble Software Distribution License 1.0" (Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC, SPDX `NOASSERTION`, non-commercial restrictions). This app never copies Baballonia code or files and only reads the user's local `LocalSettings.json` file (see `docs/investigation.md` §3).
+- **XSOverlay**: Purchased on Steam. Modifying or patching it requires Valve's written permission under the Steam Subscriber Agreement (see `docs/investigation.md` §2). This app uses only the official WebSocket API and never modifies XSOverlay.
+- **NareFace / NareMotion**: Hardware and official site. Only official source URLs are referenced; no third-party assets are copied.
+
+## Trademarks & third-party assets
+
+Logos and files belonging to NareMotion, Baballonia, NareFace, or XSOverlay are never copied without permission. This repository contains only original code, original icons, and documentation.
