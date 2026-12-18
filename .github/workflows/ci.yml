@@ -44,6 +44,26 @@ jobs:
               throw "Checksum mismatch for $file"
             }
           }
+      - name: Check installer reaches license page without installing
+        shell: pwsh
+        run: |
+          foreach ($lang in 'ja','en') {
+            $log = "$PWD\dist\setup-$lang.log"
+            $setup = Start-Process -FilePath .\dist\FT-Battery-Bridge-Setup.exe -ArgumentList "/LANG=$lang", "/LOG=`"$log`"" -PassThru
+            try {
+              $ready = $false
+              for ($i = 0; $i -lt 60 -and !$setup.HasExited; $i++) {
+                Start-Sleep -Milliseconds 500
+                if ((Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch 'FTBatteryBridge: license page ready' -Quiet)) {
+                  $ready = $true
+                  break
+                }
+              }
+              if (!$ready) { throw "Installer failed to reach license page ($lang)" }
+            } finally {
+              if (!$setup.HasExited) { $setup.Kill($true) }
+            }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: ft-battery-bridge-windows

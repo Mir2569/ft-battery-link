@@ -58,13 +58,14 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,FT Battery Bridge}"
 [Code]
 var
   OptionsPage: TInputOptionWizardPage;
+  LastOptionsDir: String;
 
-function RegisteredHere: Boolean;
+function RegisteredForDir(Dir: String): Boolean;
 var
   Command: String;
 begin
   Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryBridge', Command) and
-    (CompareText(Command, ExpandConstant('"{app}\{#AppExe}"')) = 0);
+    (CompareText(Command, '"' + AddBackslash(Dir) + '{#AppExe}"') = 0);
 end;
 
 procedure InitializeWizard;
@@ -76,8 +77,21 @@ begin
   OptionsPage.Add(CustomMessage('Startup'));
   OptionsPage.Values[0] := GetPreviousData('Menu', '1') = '1';
   OptionsPage.Values[1] := GetPreviousData('Desktop', '0') = '1';
-  { アプリ側の変更を優先する }
-  OptionsPage.Values[2] := RegisteredHere;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpLicense then
+    Log('FTBatteryBridge: license page ready');
+  { 初期化時は保存先が未確定。同じ保存先で前後した場合は手動選択を維持する }
+  if CurPageID = OptionsPage.ID then
+  begin
+    if CompareText(LastOptionsDir, WizardDirValue) <> 0 then
+    begin
+      LastOptionsDir := WizardDirValue;
+      OptionsPage.Values[2] := RegisteredForDir(LastOptionsDir);
+    end;
+  end;
 end;
 
 procedure RegisterPreviousData(PreviousDataKey: Integer);
@@ -108,12 +122,15 @@ end;
 
 function StartAtLogin: Boolean;
 begin
-  Result := OptionsPage.Values[2];
+  if LastOptionsDir = '' then
+    Result := RegisteredForDir(WizardDirValue)
+  else
+    Result := OptionsPage.Values[2];
 end;
 
 function RemoveStartup: Boolean;
 begin
-  Result := not StartAtLogin and RegisteredHere;
+  Result := not StartAtLogin and RegisteredForDir(WizardDirValue);
 end;
 
 procedure RemoveDataFile(Name: String);
@@ -128,7 +145,7 @@ var
 begin
   if CurUninstallStep <> usPostUninstall then Exit;
   { 別の場所に登録されたポータブル版には触れない }
-  if RegisteredHere then
+  if RegisteredForDir(ExpandConstant('{app}')) then
     if not RegDeleteValue(HKCU, '{#RunKey}', 'FTBatteryBridge') then
       SuppressibleMsgBox(CustomMessage('RemoveError'), mbError, MB_OK, IDOK);
   if UninstallSilent then Exit;
