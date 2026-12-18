@@ -1927,8 +1927,9 @@ class App:
         auto_start_minimized = (
             raw_min if isinstance(raw_min, bool) else self.settings.auto_start_minimized
         )
+        normalized_thresholds = sorted(set(thresholds), reverse=True)
         # GUIで変更していない設定項目（周期・検出・WS URL等）を保持する
-        s = Settings(**{
+        overrides = {
             **asdict(self.settings),
             "language": lang,
             "thresholds": thresholds,
@@ -1938,7 +1939,11 @@ class App:
             "fw_auto_check": self.fw_auto_var.get(),
             "local_http_enabled": self.local_http_var.get(),
             "theme": theme_value,
-        }).validated()  # 不正値は既定へ正規化してから使用（①）
+        }
+        if normalized_thresholds != list(self.settings.thresholds):
+            # 閾値変更時は再有効化値も既定値(25)を基準に再計算させ、過去の一時的な高閾値に引きずられないようにする
+            overrides["reenable_at"] = Settings().reenable_at
+        s = Settings(**overrides).validated()  # 不正値は既定へ正規化してから使用（①）
         try:
             save_settings(s)
         except (OSError, ValueError):

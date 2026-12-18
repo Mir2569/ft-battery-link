@@ -17,9 +17,11 @@ PREFIX_BYTES = 256
 
 # ASCII数字のみ（\d は全角数字を受理するため [0-9]）。数字の直後に
 # '.'・英数字・ '_' が続くものは小数（99.5）や不正識別子（50abc）として拒否する。
-_SOC_RE = re.compile(r"window\.__SOC\s*=\s*([0-9]+)(?![0-9A-Za-z_.])")
-_VER_RE = re.compile(r'window\.__VER\s*=\s*"([^"]+)"')
-_MDNS_RE = re.compile(r'window\.__MDNS\s*=\s*"([^"]*)"')
+_SOC_RE = re.compile(
+    r"(?<![A-Za-z0-9_$])window\.__SOC\s*=\s*([0-9]+)(?=(?:[ \t]*(?:[;<\r\n}]|$)))"
+)
+_VER_RE = re.compile(r'(?<![A-Za-z0-9_$])window\.__VER\s*=\s*"([^\x00-\x1f\x7f"]+)"')
+_MDNS_RE = re.compile(r'(?<![A-Za-z0-9_$])window\.__MDNS\s*=\s*"([^\x00-\x1f\x7f"]*)"')
 
 
 def _assignment(pattern: re.Pattern, text: str, strict: bool) -> re.Match | None:
@@ -40,7 +42,12 @@ def validate_soc(value: int) -> int | None:
     return None
 
 
-def extract(data: bytes, *, strict: bool = False) -> tuple[int | None, str | None, str | None]:
+def extract(
+    data: bytes,
+    *,
+    strict: bool = False,
+    prefix_bytes: int = PREFIX_BYTES,
+) -> tuple[int | None, str | None, str | None]:
     """先頭部分のバイト列から (残量, 版, MDNS設定名) を抽出。
 
     MDNS設定名: マーカー欠落は None、空文字の名前は "" を返す
@@ -52,7 +59,7 @@ def extract(data: bytes, *, strict: bool = False) -> tuple[int | None, str | Non
     soc: int | None = None
     m = _assignment(_SOC_RE, text, strict)
     # 取得上限で数字が終わる場合は、次の桁があるか確認できない。
-    if m and not (len(data) == PREFIX_BYTES and m.end(1) == len(text)):
+    if m and not (len(data) == prefix_bytes and m.end(1) == len(text)):
         soc = validate_soc(int(m.group(1)))
 
     ver: str | None = None

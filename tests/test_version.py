@@ -19,6 +19,10 @@ def test_invalid_forms():
     assert parse_version("1.0") is None
     assert parse_version("abc") is None
     assert parse_version("1.0.4C") is None  # 大文字は未知形式
+    assert parse_version("1.0.4beta") is None
+    assert parse_version("1.0.4alpha") is None
+    assert parse_version("1.0.4rc") is None
+    assert parse_version("1.0.4aa") is None
     assert compare("1.0.4", "unknown") is None
     assert is_newer("unknown", "1.0.4") is None
 

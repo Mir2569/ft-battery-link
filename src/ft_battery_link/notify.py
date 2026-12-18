@@ -106,8 +106,10 @@ class SettingsNameNotifier:
     def on_sample(self, version: str | None, name: str | None) -> bool:
         """通知すべきなら True（name: マーカー欠落=None、空名=""）。"""
         if version is None:
-            # 版不明のサンプルではFW変更判定しない（名前は記録のみ更新）
-            if name is not None:
+            # 版不明のサンプルではFW変更判定しない（空名は保持せず None に正規化）
+            if name == "":
+                self._prev_name = None
+            elif name is not None:
                 self._prev_name = name
             return False
 
