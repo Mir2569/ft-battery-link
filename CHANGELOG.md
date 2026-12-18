@@ -2,6 +2,7 @@
 
 ## 未リリース / Unreleased
 
+- #38 セットアップの言語選択後に保存先の未確定で停止する不具合を修正。Fixed setup failing after language selection before the destination was available.
 - #38 個人開発の案内とMITライセンスを表示する日英セットアップを追加。自動起動の登録先を確認し、ポータブルZIPを併配。Added a bilingual per-user installer with an unofficial app notice and MIT License, startup registration checks, and a portable ZIP.
 
 - #35 XSOverlay 通知（`SendNotification` の `useBase64Icon` / `icon`、失敗時フォールバック付き）および互換ローカル HTTP（`GET /icon.png`、厳格 Host/Origin 検証・`HTTP_ACTIVE` 非影響）でオリジナルアプリアイコンを提供。Attached the original app icon to XSOverlay notifications (`useBase64Icon` / `icon` with safe fallback) and exposed `GET /icon.png` on the optional local HTTP server with the same Host/Origin protections and without affecting `HTTP_ACTIVE`.
