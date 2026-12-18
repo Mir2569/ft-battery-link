@@ -12,11 +12,29 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import threading
+from typing import Any, Callable
 
 from .config import _is_loopback_ws_url
-from typing import Any
+from .icons import load_app_icon_base64
+
+
+def _normalize_icon_base64(value: object) -> str | None:
+    """raw Base64 文字列を検証・正規化する（不正値や data URI は安全に None 扱い）。"""
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    try:
+        decoded = base64.b64decode(cleaned.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError):
+        return None
+    if not decoded:
+        return None
+    return cleaned
 
 
 def build_notification_message(
@@ -25,19 +43,25 @@ def build_notification_message(
     content: str = "",
     timeout: float = 5.0,
     silent: bool = True,
+    icon_base64: str | None = None,
 ) -> dict[str, Any]:
     """SendNotification の envelope を作る（純関数・テスト対象）。
 
     jsonData は JSON 文字列であること（資料原文:
     "jsonData is a string containing JSON, not a nested object."）。
+    icon_base64 が有効な raw Base64 文字列のときのみ useBase64Icon / icon を設定する。
     """
-    json_data = {
+    json_data: dict[str, Any] = {
         "title": title,
         "content": content,
         "timeout": timeout,
         # 資料: audioPath 既定 "" = 無音
         "audioPath": "" if silent else "default",
     }
+    normalized_icon = _normalize_icon_base64(icon_base64)
+    if normalized_icon is not None:
+        json_data["useBase64Icon"] = True
+        json_data["icon"] = normalized_icon
     return {
         "sender": sender,
         "target": "xsoverlay",
@@ -62,6 +86,8 @@ class XSOverlayClient:
         sender: str = "FTBatteryBridge",
         reconnect_interval: float = 10.0,
         on_status=None,
+        icon_base64: str | None = None,
+        icon_loader: Callable[[], str | None] | None = None,
     ) -> None:
         if not _is_loopback_ws_url(url):
             raise ValueError("ループバック接続のみ使用できます")
@@ -69,6 +95,10 @@ class XSOverlayClient:
         self.sender = sender
         self.reconnect_interval = reconnect_interval
         self.on_status = on_status
+        self._icon_base64 = icon_base64
+        self._icon_loader = icon_loader
+        self._cached_icon: str | None = None
+        self._icon_loaded = False
         self._loop = asyncio.new_event_loop()
         self._thread: threading.Thread | None = None
         self._ws: Any = None
@@ -153,8 +183,30 @@ class XSOverlayClient:
                 break
             await asyncio.sleep(self.reconnect_interval)
 
+    def _resolve_icon_base64(self) -> str | None:
+        if self._icon_base64 is not None:
+            return _normalize_icon_base64(self._icon_base64)
+        with self._lock:
+            if self._icon_loaded:
+                return self._cached_icon
+        loader = self._icon_loader or load_app_icon_base64
+        try:
+            loaded = loader()
+        except Exception:
+            loaded = None
+        normalized = _normalize_icon_base64(loaded)
+        with self._lock:
+            self._cached_icon = normalized
+            self._icon_loaded = True
+        return normalized
+
     def send_notification(
-        self, title: str, content: str = "", timeout: float = 5.0, silent: bool = True
+        self,
+        title: str,
+        content: str = "",
+        timeout: float = 5.0,
+        silent: bool = True,
+        icon_base64: str | None = None,
     ) -> bool:
         """接続中なら通知を送り True。未接続なら False（休止扱い）。
 
@@ -164,7 +216,10 @@ class XSOverlayClient:
             ws = self._ws if self._connected else None
         if ws is None:
             return False
-        message = build_notification_message(self.sender, title, content, timeout, silent)
+        resolved_icon = icon_base64 if icon_base64 is not None else self._resolve_icon_base64()
+        message = build_notification_message(
+            self.sender, title, content, timeout, silent, icon_base64=resolved_icon
+        )
         try:
             future = asyncio.run_coroutine_threadsafe(
                 ws.send(json.dumps(message, ensure_ascii=False)), self._loop
