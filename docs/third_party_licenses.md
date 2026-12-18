@@ -7,7 +7,7 @@
 | package | version | license | 用途 |
 |---|---|---|---|
 | websockets | 17.4 | BSD-3-Clause | XSOverlay 公式 WebSocket クライアント |
-| pystray | 0.19.5 | LGPLv3 | トレイ常駐（ZIP 内の `lib/pystray` に未変更のソースを同梱） |
+| pystray | 0.19.5 | LGPLv3 | トレイ常駐（両配布版の `lib/pystray` に未変更のソースを同梱） |
 | Pillow | 13.0.0 | MIT-CMU | アプリアイコン・トレイアイコン描画 |
 | six | 1.17.0 | MIT | `pystray` の実行時依存（EXE に同梱し、`licenses/six/` にライセンス収録） |
 
@@ -15,11 +15,11 @@
 `websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`)。
 Dependabot / Renovate 等で依存バージョンを更新する際は、`importlib.metadata` と同梱ライセンス文書を再確認する。
 
-## ZIP とライブラリの交換 / ZIP and library replacement
+## ライブラリの交換 / Library replacement
 
-ZIP の LICENSE はアプリ本体用。licenses/ に上記3パッケージ、six、PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
+インストール先とZIPの LICENSE はアプリ本体用。licenses/ に上記3パッケージ、six、PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
 
-The ZIP includes the application LICENSE and upstream texts in licenses/. See licenses/pystray/COPYING and COPYING.LGPL for GPLv3 and LGPLv3. Exit the app, replace lib/pystray with a compatible modified copy and restart. Modification and reverse engineering for debugging such changes are permitted.
+Both editions include the application LICENSE and upstream texts in licenses/. See licenses/pystray/COPYING and COPYING.LGPL for GPLv3 and LGPLv3. Exit the app, replace lib/pystray with a compatible modified copy and restart. Modification and reverse engineering for debugging such changes are permitted.
 
 ## 標準ライブラリ（Python Software Foundation）
 
@@ -27,7 +27,9 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 
 ## ビルドツール
 
-- PyInstaller（`6.22.3`）: `GPLv2-or-later with a special exception`。ビルドツール本体はビルド時のみ使用するが、生成 EXE には PyInstaller のブートローダーが含まれ、ZIP の `licenses/pyinstaller/` にライセンス本文を収録する。例外条項により、PyInstaller で作成したアプリ本体（MIT）は GPL の対象外として配布可能（原文は `docs/investigation.md` に引用。確認日 2026-12-18）
+- Inno Setup 6（Jordan Russell / Martijn Laan）: [Inno Setup License](https://jrsoftware.org/files/is/license.txt)（[6.4.3 の原文](https://github.com/jrsoftware/issrc/blob/is-6_4_3/license.txt)）。コンパイラーはビルド時のみ使用し、セットアップ版にインストール・アンインストール用コードが含まれます。バイナリにある著作権表示とウェブサイトのアドレスを保持します。
+  - Inno Setup 6 builds the installer. The setup edition includes the installation and removal code with its copyright notices and website addresses intact. The portable ZIP does not include the Inno Setup runtime.
+- PyInstaller（`6.22.3`）: `GPLv2-or-later with a special exception`。ビルドツール本体はビルド時のみ使用するが、生成 EXE には PyInstaller のブートローダーが含まれ、両版の `licenses/pyinstaller/` にライセンス本文を収録する。例外条項により、PyInstaller で作成したアプリ本体（MIT）は GPL の対象外として配布可能（原文は `docs/investigation.md` に引用。確認日 2026-12-18）
 - pyinstaller-hooks-contrib / altgraph / pefile / pywin32-ctypes: ビルド時のみ。各パッケージ同梱ライセンスに従う
 - pytest / Pygments / pluggy 等: 開発時のみ
 

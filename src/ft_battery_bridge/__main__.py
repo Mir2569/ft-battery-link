@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from .auto_start import registered_here
 from .config import Settings, load_settings
 from .discovery import default_settings_path, detect_host
 from .engine import BatteryMonitor
@@ -34,6 +35,8 @@ def main() -> int:
 def _run() -> int:
     preview = "--preview" in sys.argv[1:]
     settings = Settings(use_baballonia_detection=False) if preview else load_settings()
+    if not preview and getattr(sys, "frozen", False):
+        settings.auto_start = registered_here()
     notifier = ThresholdNotifier(tuple(settings.thresholds), settings.reenable_at)
     notifier.pause()  # XSOverlay 接続確認までは休止
     settings_notifier = SettingsNameNotifier()

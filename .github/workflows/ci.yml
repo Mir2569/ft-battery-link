@@ -27,10 +27,56 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest tests -q
-      - run: python scripts/build.py
+      - name: Build installer and portable ZIP
+        shell: pwsh
+        run: |
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$inno\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 --allow-downgrade -y
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $env:PATH = "$inno;$env:PATH"
+          python scripts/build.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in 'FT-Battery-Bridge-Setup.exe','FT-Battery-Bridge-Portable.zip') {
+            $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
+            if ((Get-Content dist/SHA256SUMS.txt -Encoding UTF8) -notcontains "$hash  $file") {
+              throw "Checksum mismatch for $file"
+            }
+          }
+      - name: Check installer reaches license page without installing
+        shell: pwsh
+        run: |
+          foreach ($lang in 'ja','en') {
+            $log = "$PWD\dist\setup-$lang.log"
+            $setup = Start-Process -FilePath .\dist\FT-Battery-Bridge-Setup.exe -ArgumentList "/LANG=$lang", "/LOG=`"$log`"" -PassThru
+            try {
+              $ready = $false
+              for ($i = 0; $i -lt 60 -and !$setup.HasExited; $i++) {
+                Start-Sleep -Milliseconds 500
+                if ((Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch 'FTBatteryBridge: license page ready' -Quiet)) {
+                  $ready = $true
+                  break
+                }
+              }
+              if (!$ready) {
+                if (Test-Path $log) {
+                  foreach ($line in Get-Content -LiteralPath $log -Encoding UTF8 -Tail 20) {
+                    $safe = $line -replace [regex]::Escape($env:GITHUB_WORKSPACE), '<workspace>'
+                    $safe = $safe -replace [regex]::Escape($env:USERPROFILE), '<profile>'
+                    Write-Host "Setup: $safe"
+                  }
+                }
+                throw "Installer failed to reach license page ($lang)"
+              }
+            } finally {
+              if (!$setup.HasExited) { $setup.Kill($true) }
+            }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: ft-battery-bridge-windows
           path: |
-            dist/ft-battery-bridge.zip
+            dist/FT-Battery-Bridge-Setup.exe
+            dist/FT-Battery-Bridge-Portable.zip
             dist/SHA256SUMS.txt

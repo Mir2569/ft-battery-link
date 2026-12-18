@@ -8,10 +8,29 @@ False を返す（GUI側で失敗を通知する）。
 """
 from __future__ import annotations
 
+import ntpath
 import sys
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 VALUE_NAME = "FTBatteryBridge"
+
+
+def _matches(key, winreg) -> bool:
+    command, kind = winreg.QueryValueEx(key, VALUE_NAME)
+    return kind == winreg.REG_SZ and ntpath.normcase(command) == ntpath.normcase(f'"{sys.executable}"')
+
+
+def registered_here() -> bool:
+    """セットアップでの変更や移動を反映するため、現在のEXEの登録を確認する。"""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return False
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_QUERY_VALUE) as key:
+            return _matches(key, winreg)
+    except OSError:
+        return False
 
 
 def enable(app_path: str | None = None) -> bool:
@@ -36,10 +55,16 @@ def enable(app_path: str | None = None) -> bool:
 def disable() -> bool:
     if sys.platform != "win32":
         return False
+    if not getattr(sys, "frozen", False):
+        return True
     import winreg
 
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                            winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as key:
+            # ポータブル版から別の場所にあるインストール版の登録を消さない
+            if not _matches(key, winreg):
+                return True
             winreg.DeleteValue(key, VALUE_NAME)
         return True
     except FileNotFoundError:
