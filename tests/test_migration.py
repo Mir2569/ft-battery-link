@@ -94,6 +94,8 @@ def test_legacy_mutex(monkeypatch):
     api = MagicMock()
     monkeypatch.setattr(single_instance, "_kernel32", lambda: api)
     monkeypatch.setattr(ctypes, "get_last_error", MagicMock(side_effect=[0, 183, 0, 0]))
+    monkeypatch.setattr(single_instance, "_mutex_handles", [])
+    monkeypatch.setattr(single_instance, "_activate_event", None)
     api.CreateMutexW.side_effect = [1, 2, 3, 4]
     try:
         assert not single_instance.acquire()
