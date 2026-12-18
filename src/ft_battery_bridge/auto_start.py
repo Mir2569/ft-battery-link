@@ -13,11 +13,28 @@ import sys
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 VALUE_NAME = "FTBatteryBridge"
+MINIMIZED_FLAG = "--minimized"
+
+
+def _command(app_path: str, minimized: bool = False) -> str:
+    quoted = f'"{app_path}"'
+    return f"{quoted} {MINIMIZED_FLAG}" if minimized else quoted
+
+
+def _match_mode(key, winreg) -> str | None:
+    command, kind = winreg.QueryValueEx(key, VALUE_NAME)
+    if kind != winreg.REG_SZ:
+        return None
+    norm = ntpath.normcase(command)
+    if norm == ntpath.normcase(_command(sys.executable, minimized=False)):
+        return "normal"
+    if norm == ntpath.normcase(_command(sys.executable, minimized=True)):
+        return "minimized"
+    return None
 
 
 def _matches(key, winreg) -> bool:
-    command, kind = winreg.QueryValueEx(key, VALUE_NAME)
-    return kind == winreg.REG_SZ and ntpath.normcase(command) == ntpath.normcase(f'"{sys.executable}"')
+    return _match_mode(key, winreg) is not None
 
 
 def registered_here() -> bool:
@@ -33,14 +50,27 @@ def registered_here() -> bool:
         return False
 
 
-def enable(app_path: str | None = None) -> bool:
+def registered_minimized() -> bool:
+    """現在のEXEが最小化起動（--minimized）付きで登録されているかを確認する。"""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return False
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_QUERY_VALUE) as key:
+            return _match_mode(key, winreg) == "minimized"
+    except OSError:
+        return False
+
+
+def enable(app_path: str | None = None, *, minimized: bool = False) -> bool:
     if sys.platform != "win32":
         return False
     # frozen（EXE化）時のみ登録する。それでは本体起動コマンドを作れない
     if app_path is None and not getattr(sys, "frozen", False):
         return False
     app_path = app_path or sys.executable
-    quoted = f'"{app_path}"'
+    quoted = _command(app_path, minimized=minimized)
     import winreg
 
     try:

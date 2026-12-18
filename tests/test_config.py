@@ -66,3 +66,15 @@ def test_theme_default_roundtrip_and_validation(tmp_path):
     for bad in ("sepia", 123, True, None):
         p.write_text(json.dumps({"theme": bad}), encoding="utf-8")
         assert load_settings(p).theme == "system"
+
+
+def test_auto_start_minimized_default_roundtrip_and_validation(tmp_path):
+    assert Settings().auto_start_minimized is False
+    p = tmp_path / "settings.json"
+    save_settings(Settings(auto_start=True, auto_start_minimized=True), p)
+    loaded = load_settings(p)
+    assert loaded.auto_start is True
+    assert loaded.auto_start_minimized is True
+    for bad in ("yes", 1, None, []):
+        p.write_text(json.dumps({"auto_start_minimized": bad}), encoding="utf-8")
+        assert load_settings(p).auto_start_minimized is False

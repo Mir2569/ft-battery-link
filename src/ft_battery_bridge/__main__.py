@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from .auto_start import registered_here
+from .auto_start import MINIMIZED_FLAG, registered_here, registered_minimized
 from .config import Settings, load_settings
 from .discovery import default_settings_path, detect_host
 from .engine import BatteryMonitor
@@ -34,9 +34,12 @@ def main() -> int:
 
 def _run() -> int:
     preview = "--preview" in sys.argv[1:]
+    start_minimized = (not preview) and (MINIMIZED_FLAG in sys.argv[1:])
     settings = Settings(use_baballonia_detection=False) if preview else load_settings()
     if not preview and getattr(sys, "frozen", False):
         settings.auto_start = registered_here()
+        if settings.auto_start:
+            settings.auto_start_minimized = registered_minimized()
     notifier = ThresholdNotifier(tuple(settings.thresholds), settings.reenable_at)
     notifier.pause()  # XSOverlay 接続確認までは休止
     settings_notifier = SettingsNameNotifier()
@@ -59,10 +62,17 @@ def _run() -> int:
         save_verified=None if preview else save_verified_ip,
         load_verified=None if preview else load_verified_ip,
     )
-    app = App(settings, monitor, ws, local_http=local_http)  # on_status は App.__init__ で登録される
+    app = App(settings, monitor, ws, local_http=local_http, start_minimized=start_minimized)  # on_status は App.__init__ で登録される
     if preview:
         # 表示確認中は通信・設定保存・自動起動の変更を行わない
-        for widget in (app.save_btn, app.auto_start_cb, app.local_http_cb, app.conn_btn, app.notify_btn):
+        for widget in (
+            app.save_btn,
+            app.auto_start_cb,
+            app.auto_start_minimized_cb,
+            app.local_http_cb,
+            app.conn_btn,
+            app.notify_btn,
+        ):
             widget.config(state="disabled")
         app.root.protocol("WM_DELETE_WINDOW", app.root.quit)
         app.status_line.config(text="プレビュー（通信・保存なし） / Offline preview")

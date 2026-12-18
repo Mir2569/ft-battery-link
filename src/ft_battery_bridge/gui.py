@@ -481,6 +481,8 @@ class App:
         monitor: BatteryMonitor,
         ws: XSOverlayClient,
         local_http: LocalBatteryServer | None = None,
+        *,
+        start_minimized: bool = False,
     ) -> None:
         self.settings = settings
         self.monitor = monitor
@@ -520,9 +522,13 @@ class App:
         self._can_scroll = False
         self._ui_tick_id: str | None = None
         self._scroll_idle_id: str | None = None
+        self._start_minimized = bool(start_minimized)
 
         _configure_windows_platform()
         self.root = tk.Tk()
+        if self._start_minimized and _TRAY_AVAILABLE:
+            # 最小化起動時（トレイ常駐のみ）は初期構築中もウィンドウを表示しない
+            self.root.withdraw()
         self.root.title(t(settings.language, "app_title"))
         self._apply_window_icon()
         self._build()
@@ -698,6 +704,14 @@ class App:
         self._scroll_canvas.itemconfigure(self._scroll_win_id, width=max(1, event.width))
         self._sync_scrollregion()
 
+    def _sync_auto_start_minimized_state(self) -> None:
+        """自動起動の有効状態に応じて最小化起動オプションの操作可否を同期する。"""
+        if not hasattr(self, "auto_start_minimized_cb") or not hasattr(self, "auto_start_cb"):
+            return
+        parent_disabled = str(self.auto_start_cb.cget("state")) == str(tk.DISABLED)
+        enabled = (not parent_disabled) and bool(self.auto_start_var.get())
+        self.auto_start_minimized_cb.config(state=tk.NORMAL if enabled else tk.DISABLED)
+
     def _schedule_sync_scrollregion(self) -> None:
         if getattr(self, "_styled_ui", False) is not True:
             return
@@ -759,10 +773,10 @@ class App:
         if getattr(self, "_styled_ui", False) is True:
             # 設定タブ（idx==1）のみ保存バーを下部固定で表示する
             if idx == 1:
-                if not self._save_bar.winfo_ismapped():
+                if self._save_bar.winfo_manager() != "pack":
                     self._save_bar.pack(side="bottom", fill="x", before=self._scroll_host)
             else:
-                if self._save_bar.winfo_ismapped():
+                if self._save_bar.winfo_manager() == "pack":
                     self._save_bar.pack_forget()
             self._scroll_canvas.yview_moveto(0.0)
             self._style_tabs()
@@ -1369,9 +1383,22 @@ class App:
         }
         self.auto_start_var = tk.BooleanVar(value=self.settings.auto_start)
         self.auto_start_cb = tk.Checkbutton(
-            opt_card, text=t(lang, "auto_start"), variable=self.auto_start_var, **cb_kw
+            opt_card,
+            text=t(lang, "auto_start"),
+            variable=self.auto_start_var,
+            command=self._sync_auto_start_minimized_state,
+            **cb_kw,
         )
         self.auto_start_cb.pack(fill="x", pady=2)
+
+        self.auto_start_minimized_var = tk.BooleanVar(value=self.settings.auto_start_minimized)
+        self.auto_start_minimized_cb = tk.Checkbutton(
+            opt_card,
+            text=t(lang, "auto_start_minimized"),
+            variable=self.auto_start_minimized_var,
+            **cb_kw,
+        )
+        self.auto_start_minimized_cb.pack(fill="x", padx=(20, 0), pady=(0, 2))
 
         self.fw_auto_var = tk.BooleanVar(value=self.settings.fw_auto_check)
         self.fw_auto_cb = tk.Checkbutton(
@@ -1384,7 +1411,13 @@ class App:
             opt_card, text=t(lang, "local_http_enable"), variable=self.local_http_var, **cb_kw
         )
         self.local_http_cb.pack(fill="x", pady=2)
-        self._checkbuttons.extend([self.auto_start_cb, self.fw_auto_cb, self.local_http_cb])
+        self._checkbuttons.extend([
+            self.auto_start_cb,
+            self.auto_start_minimized_cb,
+            self.fw_auto_cb,
+            self.local_http_cb,
+        ])
+        self._sync_auto_start_minimized_state()
 
         self._settings_http_label = tk.Label(
             opt_card,
@@ -1486,6 +1519,14 @@ class App:
         self.root.update_idletasks()
         self._sync_scrollregion()
 
+    def _sync_auto_start_minimized_state(self) -> None:
+        """自動起動の有効状態に応じて最小化起動オプションの操作可否を同期する。"""
+        if not hasattr(self, "auto_start_minimized_cb") or not hasattr(self, "auto_start_cb"):
+            return
+        parent_disabled = str(self.auto_start_cb.cget("state")) == str(tk.DISABLED)
+        enabled = (not parent_disabled) and bool(self.auto_start_var.get())
+        self.auto_start_minimized_cb.config(state=tk.NORMAL if enabled else tk.DISABLED)
+
     def _apply_language(self) -> None:
         """言語切替時に静的ラベルを再適用する（動的ラベルは _ui_tick で更新）。"""
         lang = self.settings.language
@@ -1496,6 +1537,8 @@ class App:
         self.thresholds_label.config(text=t(lang, "thresholds"))
         self.device_host_label.config(text=t(lang, "device_host"))
         self.auto_start_cb.config(text=t(lang, "auto_start"))
+        if hasattr(self, "auto_start_minimized_cb"):
+            self.auto_start_minimized_cb.config(text=t(lang, "auto_start_minimized"))
         self.fw_auto_cb.config(text=t(lang, "fw_auto_check"))
         self.conn_btn.config(text=t(lang, "button_conn_test"))
         self.notify_btn.config(text=t(lang, "button_notify_test"))
@@ -1623,6 +1666,9 @@ class App:
         if self._want_show.is_set():
             self._want_show.clear()
             self.root.deiconify()
+            if getattr(self, "_styled_ui", False) is True:
+                _apply_windows_titlebar_theme(self.root, self._resolved_theme)
+                self._schedule_sync_scrollregion()
             self.root.lift()
         if self._want_quit.is_set():
             self.root.quit()
@@ -1871,6 +1917,14 @@ class App:
         old_host = self.settings.device_host
         raw_theme = self.theme_var.get() if hasattr(self, "theme_var") else self.settings.theme
         theme_value = raw_theme if isinstance(raw_theme, str) and raw_theme in VALID_THEMES else self.settings.theme
+        raw_min = (
+            self.auto_start_minimized_var.get()
+            if hasattr(self, "auto_start_minimized_var")
+            else self.settings.auto_start_minimized
+        )
+        auto_start_minimized = (
+            raw_min if isinstance(raw_min, bool) else self.settings.auto_start_minimized
+        )
         # GUIで変更していない設定項目（周期・検出・WS URL等）を保持する
         s = Settings(**{
             **asdict(self.settings),
@@ -1878,6 +1932,7 @@ class App:
             "thresholds": thresholds,
             "device_host": host,
             "auto_start": self.auto_start_var.get(),
+            "auto_start_minimized": auto_start_minimized,
             "fw_auto_check": self.fw_auto_var.get(),
             "local_http_enabled": self.local_http_var.get(),
             "theme": theme_value,
@@ -1892,11 +1947,16 @@ class App:
         self.threshold_var.set(", ".join(map(str, s.thresholds)))
         from .auto_start import disable, enable
 
-        registered = enable() if s.auto_start else disable()
+        if s.auto_start:
+            registered = enable(minimized=True) if s.auto_start_minimized else enable()
+        else:
+            registered = disable()
         if not registered and s.auto_start:
             # 自動起動の登録に失敗した場合は有効状態を保存し直してチェックも戻す
             s.auto_start = False
             self.auto_start_var.set(False)
+            if getattr(self, "_styled_ui", False) is True:
+                self._sync_auto_start_minimized_state()
             try:
                 save_settings(s)
             except (OSError, ValueError):
@@ -1985,6 +2045,9 @@ class App:
             tray = self._make_tray()
         except (OSError, RuntimeError):
             tray = None
+        if getattr(self, "_start_minimized", False) and tray is None:
+            # トレイが使えない場合は無表示常駐を避けて通常表示へ戻す
+            self.root.deiconify()
         try:
             self.root.mainloop()
         finally:
@@ -2041,6 +2104,12 @@ class App:
         def setup(icon):
             try:
                 icon.visible = True
+            except Exception:
+                if getattr(self, "_start_minimized", False):
+                    self._want_show.set()
+            else:
+                if getattr(self, "_start_minimized", False) and not getattr(icon, "visible", False):
+                    self._want_show.set()
             finally:
                 self._tray_ready.set()
 

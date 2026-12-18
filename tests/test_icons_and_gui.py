@@ -269,9 +269,33 @@ def test_real_gui_tabs_themes_language_and_preview():
         assert app._theme_buttons["light"].cget("text") == t("en", "theme_light")
 
         # --preview と同様に操作ボタンの disabled 化が通ること
-        for widget in (app.save_btn, app.auto_start_cb, app.local_http_cb, app.conn_btn, app.notify_btn):
+        for widget in (
+            app.save_btn,
+            app.auto_start_cb,
+            app.auto_start_minimized_cb,
+            app.local_http_cb,
+            app.conn_btn,
+            app.notify_btn,
+        ):
             widget.config(state="disabled")
             assert widget.cget("state") == "disabled"
+
+        # auto_start の ON/OFF と最小化起動チェックボックスの連動・言語切替
+        app.auto_start_cb.config(state="normal")
+        app.auto_start_var.set(False)
+        app._sync_auto_start_minimized_state()
+        assert str(app.auto_start_minimized_cb.cget("state")) == "disabled"
+        app.auto_start_var.set(True)
+        app._sync_auto_start_minimized_state()
+        assert str(app.auto_start_minimized_cb.cget("state")) == "normal"
+        app.auto_start_var.set(False)
+        app._sync_auto_start_minimized_state()
+        assert str(app.auto_start_minimized_cb.cget("state")) == "disabled"
+        assert app.auto_start_minimized_cb.cget("text") == t("en", "auto_start_minimized")
+        app.toggle_language()
+        assert app.auto_start_minimized_cb.cget("text") == t("ja", "auto_start_minimized")
+        app.toggle_language()
+        assert app.auto_start_minimized_cb.cget("text") == t("en", "auto_start_minimized")
 
         # FW確認不可の理由が現在言語で表示され、言語切替で英語・日本語に追従すること
         fw_res = FwResult(
@@ -385,6 +409,38 @@ def test_gui_restricted_work_area_scroll_and_save_error_visible(monkeypatch):
         gc.collect()
 
 
+def test_real_gui_start_minimized_withdrawn_and_restore():
+    if not gui._TRAY_AVAILABLE:
+        pytest.skip("Tray backend unavailable")
+    monitor = MagicMock()
+    monitor.notifier = MagicMock()
+    monitor.settings_notifier = MagicMock()
+    monitor.clock_now.return_value = 100.0
+    monitor.tick.return_value = BatterySnapshot(soc=70, version="1.0.4c", last_success=100.0, state=STATE_OK)
+    ws = MagicMock(connected=False)
+    settings = config.Settings(language="ja", auto_start=True, auto_start_minimized=True, theme="dark")
+
+    try:
+        app = gui.App(settings, monitor, ws, local_http=None, start_minimized=True)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        assert app.root.state() == "withdrawn"
+        assert app._save_bar.winfo_manager() == ""
+        assert str(app.auto_start_minimized_cb.cget("state")) == "normal"
+
+        app._want_show.set()
+        app._ui_tick()
+        app.root.update_idletasks()
+        app.root.update()
+        assert app.root.state() == "normal"
+        assert app.root.winfo_width() >= 360 and app.root.winfo_height() >= 360
+    finally:
+        app.destroy()
+        gc.collect()
+
+
 def test_gui_high_dpi_200_restricted_work_area(monkeypatch):
     orig_tk = gui.tk.Tk
 
@@ -448,6 +504,38 @@ def test_gui_high_dpi_200_restricted_work_area(monkeypatch):
         c_y1 = c_y0 + app._scroll_canvas.winfo_height()
         last_btn = app._theme_buttons["light"]
         assert c_y0 <= last_btn.winfo_rooty() and last_btn.winfo_rooty() + last_btn.winfo_height() <= c_y1
+    finally:
+        app.destroy()
+        gc.collect()
+
+
+def test_real_gui_start_minimized_withdrawn_and_restore():
+    if not gui._TRAY_AVAILABLE:
+        pytest.skip("Tray backend unavailable")
+    monitor = MagicMock()
+    monitor.notifier = MagicMock()
+    monitor.settings_notifier = MagicMock()
+    monitor.clock_now.return_value = 100.0
+    monitor.tick.return_value = BatterySnapshot(soc=70, version="1.0.4c", last_success=100.0, state=STATE_OK)
+    ws = MagicMock(connected=False)
+    settings = config.Settings(language="ja", auto_start=True, auto_start_minimized=True, theme="dark")
+
+    try:
+        app = gui.App(settings, monitor, ws, local_http=None, start_minimized=True)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        assert app.root.state() == "withdrawn"
+        assert app._save_bar.winfo_manager() == ""
+        assert str(app.auto_start_minimized_cb.cget("state")) == "normal"
+
+        app._want_show.set()
+        app._ui_tick()
+        app.root.update_idletasks()
+        app.root.update()
+        assert app.root.state() == "normal"
+        assert app.root.winfo_width() >= 360 and app.root.winfo_height() >= 360
     finally:
         app.destroy()
         gc.collect()
