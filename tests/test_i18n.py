@@ -1,8 +1,15 @@
+import string
+
 from ft_battery_link.i18n import STRINGS, t
 
 
-def test_ja_en_key_parity():
+def test_ja_en_key_and_placeholder_parity():
     assert set(STRINGS["ja"].keys()) == set(STRINGS["en"].keys())
+    formatter = string.Formatter()
+    for key in STRINGS["ja"]:
+        ja_fields = {name for _, name, _, _ in formatter.parse(STRINGS["ja"][key]) if name is not None}
+        en_fields = {name for _, name, _, _ in formatter.parse(STRINGS["en"][key]) if name is not None}
+        assert ja_fields == en_fields, f"placeholder mismatch for {key}"
 
 
 def test_t_formats():

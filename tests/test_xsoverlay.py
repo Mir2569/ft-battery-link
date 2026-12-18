@@ -88,8 +88,11 @@ class _FakeWS:
 
 def _install_fake_websockets(monkeypatch, ws_obj, fail=False):
     mod = types.ModuleType("websockets")
+    mod.connect_kwargs = []
+
     class LocalStub(_FakeConn):
         def __init__(self, url, **kwargs):
+            mod.connect_kwargs.append(kwargs)
             if fail:
                 raise ConnectionError("XSOverlay なし")
             super().__init__(ws_obj)
@@ -101,7 +104,7 @@ def _install_fake_websockets(monkeypatch, ws_obj, fail=False):
 
 def test_connect_send_and_stop(monkeypatch):
     ws = _FakeWS()
-    _install_fake_websockets(monkeypatch, ws)
+    mod = _install_fake_websockets(monkeypatch, ws)
     statuses: list[bool] = []
     client = XSOverlayClient(reconnect_interval=0.05, on_status=statuses.append)
     client.start()
@@ -112,6 +115,8 @@ def test_connect_send_and_stop(monkeypatch):
         time.sleep(0.05)
     assert client.connected
     assert statuses == [True]
+    assert mod.connect_kwargs[0]["proxy"] is None
+    assert mod.connect_kwargs[0]["close_timeout"] == 0.5
     assert client.send_notification("テスト") is True
     payload = json.loads(ws.sent[0])
     assert payload["command"] == "SendNotification"
@@ -244,3 +249,98 @@ def test_stop_unstarted_closes_loop_and_survives_status_callback_error(monkeypat
         assert result_box == [False]
     finally:
         client.stop()
+
+
+
+def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_block(monkeypatch):
+    import socket
+    import threading
+
+    # 1. 長い reconnect_interval (10秒) の失敗待機中でも stop() は即時終了する
+    _install_fake_websockets(monkeypatch, None, fail=True)
+    slow_client = XSOverlayClient(reconnect_interval=10.0)
+    slow_client.start()
+    time.sleep(0.1)
+    t0 = time.monotonic()
+    slow_client.stop()
+    assert time.monotonic() - t0 < 1.5
+
+    # 2. セッション中の切断→復帰と ws.send 例外時の False 返却
+    class _DropThenRecoverWS(_FakeWS):
+        def __init__(self, drop_once: bool):
+            super().__init__()
+            self.drop_once = drop_once
+
+        async def send(self, data):
+            raise RuntimeError("send failed")
+
+        async def __aiter__(self):
+            if self.drop_once:
+                await asyncio.sleep(0.02)
+                return
+            while True:
+                await asyncio.sleep(0.05)
+                yield "{}"
+
+    ws_drop = _DropThenRecoverWS(drop_once=True)
+    ws_ok = _DropThenRecoverWS(drop_once=False)
+    mod = _install_fake_websockets(monkeypatch, ws_drop)
+    conns = iter([ws_drop, ws_ok])
+
+    class _SeqConn(mod.connect):
+        def __init__(self, url, **kwargs):
+            super().__init__(url, **kwargs)
+            self.ws = next(conns)
+
+    mod.connect = _SeqConn
+    statuses: list[bool] = []
+    rec_client = XSOverlayClient(reconnect_interval=0.02, on_status=statuses.append)
+    rec_client.start()
+    try:
+        for _ in range(100):
+            if statuses == [True, False, True]:
+                break
+            time.sleep(0.02)
+        assert statuses == [True, False, True]
+        assert rec_client.send_notification("boom") is False
+    finally:
+        rec_client.stop()
+
+    # 3. 実 websockets ライブラリに対して 302 リダイレクトが遮断されること
+    monkeypatch.delitem(sys.modules, "websockets", raising=False)
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(2)
+    port = srv.getsockname()[1]
+    hits: list[bytes] = []
+
+    def serve():
+        srv.settimeout(2.0)
+        try:
+            conn, _ = srv.accept()
+            hits.append(conn.recv(1024))
+            conn.sendall(
+                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            )
+            conn.close()
+        except OSError:
+            pass
+        finally:
+            srv.close()
+
+    th = threading.Thread(target=serve, daemon=True)
+    th.start()
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, p, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", p))],
+    )
+    real_client = XSOverlayClient(url=f"ws://127.0.0.1:{port}/", reconnect_interval=5.0)
+    real_client.start()
+    try:
+        th.join(timeout=2.0)
+        time.sleep(0.1)
+        assert len(hits) == 1
+        assert real_client.connected is False
+    finally:
+        real_client.stop()
