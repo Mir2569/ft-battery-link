@@ -33,13 +33,21 @@ jobs:
       - name: Build installer and portable ZIP
         shell: pwsh
         run: |
+          $openvrDir = Join-Path $env:RUNNER_TEMP "openvr_include"
+          New-Item -ItemType Directory -Path $openvrDir -Force | Out-Null
+          $openvrHeader = Join-Path $openvrDir "openvr_driver.h"
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ValveSoftware/openvr/89a78f2224fae83a99334ee87609be92daed17f1/headers/openvr_driver.h" -OutFile $openvrHeader
+          $expectedHeaderHash = "58B08C7E8E6836605C2BDB2B02459D43B6FE5D9DB0C8664AE78D697E8D17A17E"
+          if ((Get-FileHash $openvrHeader -Algorithm SHA256).Hash -ne $expectedHeaderHash) {
+            throw "SHA256 mismatch for openvr_driver.h"
+          }
           $inno = "${env:ProgramFiles(x86)}\Inno Setup 6"
           if (!(Test-Path "$inno\ISCC.exe")) {
             choco install innosetup --version=6.4.3 --allow-downgrade -y
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
           $env:PATH = "$inno;$env:PATH"
-          python scripts/build.py
+          python scripts/build.py --openvr-include "$openvrDir"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($file in 'FT-Battery-Link-Setup.exe','FT-Battery-Link-Portable.zip') {
             $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
@@ -95,6 +103,12 @@ jobs:
             } finally {
               if (!$proc.HasExited) { $proc.Kill($true) }
             }
+            if (!(Test-Path (Join-Path $portableDir "driver\ftbatterylink\bin\win64\driver_ftbatterylink.dll"))) {
+              throw "Bundled OpenVR driver DLL missing in portable ZIP"
+            }
+            if (!(Test-Path (Join-Path $portableDir "licenses\openvr\LICENSE"))) {
+              throw "OpenVR SDK license missing in portable ZIP"
+            }
             if (Test-Path (Join-Path $portableDir "lib\pystray\__pycache__")) {
               throw "Unexpected __pycache__ generated in portable lib/pystray"
             }
@@ -114,6 +128,9 @@ jobs:
           $unins = Join-Path $instDir "unins000.exe"
           if (!(Test-Path $exe) -or !(Test-Path $unins)) {
             throw "Installed files missing in $instDir"
+          }
+          if (!(Test-Path (Join-Path $instDir "driver\ftbatterylink\bin\win64\driver_ftbatterylink.dll"))) {
+            throw "Bundled OpenVR driver DLL missing in installed directory"
           }
           $proc = Start-Process -FilePath $exe -ArgumentList "--preview" -PassThru
           try {

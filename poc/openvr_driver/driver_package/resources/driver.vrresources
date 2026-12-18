@@ -11,6 +11,15 @@
       "Prop_NamedIconPathDeviceStandby_String": "{ftbatterylink}/icons/ft_off.png",
       "Prop_NamedIconPathDeviceAlertLow_String": "{ftbatterylink}/icons/ft_alert.png"
     },
+    "Controller": {
+      "Alias": "FT"
+    },
+    "LeftController": {
+      "Alias": "FT"
+    },
+    "RightController": {
+      "Alias": "FT"
+    },
     "GenericTracker": {
       "Alias": "FT"
     }

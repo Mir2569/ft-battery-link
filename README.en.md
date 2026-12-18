@@ -2,7 +2,7 @@
 
 [日本語](README.md) | English
 
-FT Battery Link shows the battery level and firmware version of your NareFace (NareTra) and sends low battery notifications through XSOverlay. It does not add a battery to the wrist list.
+FT Battery Link shows the battery level and firmware version of your NareFace (NareTra), sends low-battery notifications through XSOverlay, and can expose FT battery level to XSOverlay's wrist battery list via the bundled SteamVR (OpenVR) virtual battery driver without modifying XSOverlay.
 
 **Windows 10/11 x64 only.** Neither edition requires Python. This independent project is not endorsed or supported by NareMotion, XSOverlay, or Valve.
 
@@ -23,21 +23,19 @@ Choose either the **Installer edition (recommended)** or the **Portable edition*
 ### Installer edition (recommended)
 
 1. Run `FT-Battery-Link-Setup.exe`, choose a language and review the notice and MIT License.
-2. Choose a destination (default `%LocalAppData%\Programs\FT Battery Link`) and options. On first install, the Start menu shortcut is on. The desktop shortcut and auto-start are off.
-3. Review your selections and click **Install**. On the final screen, choose whether to launch the app (on by default) and click **Finish**.
+2. Choose a destination (default `%LocalAppData%\Programs\FT Battery Link`) and options. On first install, the Start menu shortcut and SteamVR virtual battery driver registration are on. The desktop shortcut and auto-start are off.
+3. Review your selections and click **Install**. On the final screen, choose whether to launch the app (on by default) and click **Finish**. If SteamVR or XSOverlay was already running during installation, restart both once so the wrist battery list picks up the driver.
 
-**Update** — Run the new setup and keep the existing destination to reuse your settings.
-
-**Uninstall** — In Windows Settings → Apps, find **FT Battery Link** and select **Uninstall**. Keep the settings and remembered device address if you still use the portable edition.
+**Uninstall** — In Windows Settings → Apps, find **FT Battery Link** and select **Uninstall**. The bundled SteamVR virtual battery driver registration and local state file are also removed automatically. Keep the settings and remembered device address if you still use the portable edition.
 
 > If setup or uninstall detects a running copy, choose **Quit** from its system tray menu, then click **OK** to continue. Closing the window usually leaves the app running.
 
 ### Portable edition
 
 - **Start** — Extract all of `FT-Battery-Link-Portable.zip` into a dedicated folder and run `ft-battery-link.exe`. Keep the bundled folders alongside the EXE.
-- **Update** — Quit from the tray and replace the entire folder with the new ZIP contents at the same path.
-- **Move** — Turn off auto-start, click **Save settings** and quit. Move the whole folder, then enable auto-start again and save if needed.
-- **Remove** — Disable auto-start, save, quit and delete the extracted folder. To clear shared data, delete `settings.json` and `state.json` in `%APPDATA%\FTBatteryLink` only if no other copy needs them.
+- **Wrist display (optional)** — To show FT in XSOverlay's wrist battery list with the portable edition, register the bundled driver once using SteamVR's `vrpathreg.exe`: `vrpathreg.exe adddriver "<extracted folder>\driver\ftbatterylink"`, then restart SteamVR and XSOverlay.
+- **Move** — Turn off auto-start, click **Save settings** and quit. If you registered the SteamVR driver, run `vrpathreg.exe removedriver "<old folder>\driver\ftbatterylink"` before moving the folder, then re-register it and enable auto-start again at the new path if needed.
+- **Remove** — Disable auto-start, save, and quit. If you registered the SteamVR driver, run `vrpathreg.exe removedriver "<extracted folder>\driver\ftbatterylink"` before deleting the folder. To clear shared data, delete `settings.json` and `state.json` in `%APPDATA%\FTBatteryLink` and `openvr_battery_state.json` in `%LOCALAPPDATA%\FTBatteryLink` only if no other copy needs them.
 
 ### First run & initial setup
 

@@ -3,6 +3,6 @@
   "name": "ftbatterylink",
   "directory": "",
   "resourceOnly": false,
-  "prefersUpperDeviceIndices": true,
+  "prefersUpperDeviceIndices": false,
   "hmd_presence": []
 }

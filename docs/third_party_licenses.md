@@ -12,6 +12,7 @@
 | pystray | 0.19.5 | LGPLv3 | トレイ常駐（両配布版の `lib/pystray` に未変更のソースを同梱） |
 | Pillow | 13.0.0 | MIT-CMU | アプリアイコン・トレイアイコン描画 |
 | six | 1.17.0 | MIT | `pystray` の実行時依存（EXE に同梱し、`licenses/six/` にライセンス収録） |
+| OpenVR SDK (`ValveSoftware/openvr`) | v2.18.4 | BSD-3-Clause | 同梱 SteamVR 仮想バッテリードライバー（`driver_ftbatterylink.dll`）のビルドに使用（`licenses/openvr/LICENSE` に収録） |
 
 ライセンス表記は固定依存（`requirements.txt` / `requirements-dev.txt`）のインストール済みパッケージメタデータ（`importlib.metadata`、2026-12-18 確認）に基づく:
 `websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`)。
@@ -19,9 +20,9 @@ Dependabot / Renovate 等で依存バージョンを更新する際は、`import
 
 ## ライブラリの交換 / Library replacement
 
-インストール先とZIPの LICENSE はアプリ本体用。licenses/ に上記4パッケージと PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
+インストール先とZIPの LICENSE はアプリ本体用。licenses/ に上記 Python 4 パッケージ・OpenVR SDK・PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
 
-Both editions include the application LICENSE and upstream texts in licenses/. See licenses/pystray/COPYING and COPYING.LGPL for GPLv3 and LGPLv3. Exit the app, replace lib/pystray with a compatible modified copy and restart. Modification and reverse engineering for debugging such changes are permitted.
+Both editions include the application LICENSE and upstream texts (the 4 Python packages above, OpenVR SDK, and PyInstaller) in licenses/. See licenses/pystray/COPYING and COPYING.LGPL for GPLv3 and LGPLv3. Exit the app, replace lib/pystray with a compatible modified copy and restart. Modification and reverse engineering for debugging such changes are permitted.
 
 ## 標準ライブラリ（Python Software Foundation）
 
@@ -39,11 +40,12 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 
 - Baballonia: "Babble Software Distribution License 1.0"（Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC、SPDX NOASSERTION、非商業制限あり）。本アプリはコード・ファイル転用せず、ユーザー自身のPC上の設定ファイル `LocalSettings.json` の読み取りのみ（根拠: docs/investigation.md §3）。
 - XSOverlay: Steam購入アプリ。改変・パッチは Steam Subscriber Agreement により Valve の書面同意が必要（根拠: docs/investigation.md §2）。本アプリは公式WebSocket APIのみ使用し、改変しない。
+- SteamVR: Valve の VR ランタイム（同梱しない）。ユーザー環境の `vrpathreg.exe` で同梱 OpenVR ドライバー（`ftbatterylink`）の登録・解除のみを行う。
 - NareFace / NareMotion: 機器・公式サイト。出典URLのみ引用し、資産転用なし。
 
 ## 商標・第三者資産
 
-NareMotion・Baballonia・NareFace・XSOverlay のロゴやファイルは無許諾転用しない。本リポジトリは自作コード・自作アイコン・テキストのみを含む。
+NareMotion・Baballonia・NareFace・XSOverlay・Valve / SteamVR のロゴやファイルは無許諾転用しない。本リポジトリは自作コード・自作アイコン・テキストのみを含む。
 
 ---
 
@@ -61,6 +63,7 @@ Bundled and redistributed components of this application and their respective li
 | pystray | 0.19.5 | LGPLv3 | System tray residency (unmodified source bundled under `lib/pystray` in both editions) |
 | Pillow | 13.0.0 | MIT-CMU | App icon and dynamic tray icon rendering |
 | six | 1.17.0 | MIT | Runtime dependency of `pystray` (bundled in the EXE; license text included in `licenses/six/`) |
+| OpenVR SDK (`ValveSoftware/openvr`) | v2.18.4 | BSD-3-Clause | Used to build the bundled SteamVR virtual battery driver (`driver_ftbatterylink.dll`; license text included in `licenses/openvr/LICENSE`) |
 
 License metadata is verified against installed packages from pinned requirements (`requirements.txt` / `requirements-dev.txt`, checked via `importlib.metadata` on 2026-12-18):
 `websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`).
@@ -68,7 +71,7 @@ When updating dependencies via Dependabot or Renovate, re-verify `importlib.meta
 
 ## Library replacement
 
-Both editions include the application `LICENSE` and upstream license texts for the 4 runtime packages above plus PyInstaller under `licenses/`. See `licenses/pystray/COPYING` and `COPYING.LGPL` for GPLv3 and LGPLv3. Exit the app, replace `lib/pystray` with a compatible modified copy, and restart. Modification and reverse engineering for debugging such changes are permitted.
+Both editions include the application `LICENSE` and upstream license texts for the 4 Python runtime packages above, OpenVR SDK, and PyInstaller under `licenses/`. See `licenses/pystray/COPYING` and `COPYING.LGPL` for GPLv3 and LGPLv3. Exit the app, replace `lib/pystray` with a compatible modified copy, and restart. Modification and reverse engineering for debugging such changes are permitted.
 
 ## Standard Library (Python Software Foundation)
 
@@ -85,8 +88,9 @@ Both editions include the application `LICENSE` and upstream license texts for t
 
 - **Baballonia**: "Babble Software Distribution License 1.0" (Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC, SPDX `NOASSERTION`, non-commercial restrictions). This app never copies Baballonia code or files and only reads the user's local `LocalSettings.json` file (see `docs/investigation.md` §3).
 - **XSOverlay**: Purchased on Steam. Modifying or patching it requires Valve's written permission under the Steam Subscriber Agreement (see `docs/investigation.md` §2). This app uses only the official WebSocket API and never modifies XSOverlay.
+- **SteamVR**: Valve's VR runtime (not bundled). Only the user's installed `vrpathreg.exe` is invoked during setup/uninstall to register or unregister the bundled OpenVR driver (`ftbatterylink`).
 - **NareFace / NareMotion**: Hardware and official site. Only official source URLs are referenced; no third-party assets are copied.
 
 ## Trademarks & third-party assets
 
-Logos and files belonging to NareMotion, Baballonia, NareFace, or XSOverlay are never copied without permission. This repository contains only original code, original icons, and documentation.
+Logos and files belonging to NareMotion, Baballonia, NareFace, XSOverlay, or Valve / SteamVR are never copied without permission. This repository contains only original code, original icons, and documentation.

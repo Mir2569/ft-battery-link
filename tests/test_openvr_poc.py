@@ -195,7 +195,7 @@ def test_driver_package_manifests_conform_to_openvr_spec() -> None:
     manifest = json.loads((pkg / "driver.vrdrivermanifest").read_text(encoding="utf-8"))
     assert manifest["name"] == "ftbatterylink"
     assert manifest["alwaysActivate"] is True
-    assert manifest["prefersUpperDeviceIndices"] is True
+    assert manifest["prefersUpperDeviceIndices"] is False
     assert manifest["resourceOnly"] is False
     assert manifest["hmd_presence"] == []
 
@@ -204,16 +204,32 @@ def test_driver_package_manifests_conform_to_openvr_spec() -> None:
     assert sec["enable"] is True
     assert sec["blocked_by_safe_mode"] is False
     assert sec["loadPriority"] < 0
+    assert sec["device_class"] == "controller"
+    assert sec["pose_is_valid"] is True
+    assert sec["hidden_y_meters"] <= -100.0
 
     resources = json.loads((pkg / "resources" / "driver.vrresources").read_text(encoding="utf-8"))
     assert resources["jsonid"] == "vrresources"
     assert "FT" in resources["statusicons"]
+    assert resources["statusicons"]["Controller"]["Alias"] == "FT"
     assert resources["statusicons"]["GenericTracker"]["Alias"] == "FT"
+
+    input_profile = json.loads(
+        (pkg / "resources" / "input" / "ftbatterylink_profile.json").read_text(encoding="utf-8")
+    )
+    assert input_profile["jsonid"] == "input_profile"
+    assert input_profile["controller_type"] == "ftbatterylink_battery"
+
+    loc = json.loads(
+        (pkg / "resources" / "localization" / "localization.json").read_text(encoding="utf-8")
+    )
+    assert isinstance(loc, list) and len(loc) >= 2
 
 
 def test_generate_poc_icons_produces_valid_32_and_64_pngs(tmp_path: Path) -> None:
-    """SteamVR 規格の 32x32 および 64x64 (@2x) 自作 PNG が生成されること。"""
-    files = icons_poc.generate_icons(tmp_path)
+    """SteamVR 規約の 32x32 および 64x64 (@2x) 自作 PNG と不可視レンダーモデルが生成されること。"""
+    icons_dir = tmp_path / "resources" / "icons"
+    files = icons_poc.generate_icons(icons_dir)
     assert len(files) == 6
     for path in files:
         data = path.read_bytes()
@@ -221,3 +237,54 @@ def test_generate_poc_icons_produces_valid_32_and_64_pngs(tmp_path: Path) -> Non
         width, height = struct.unpack(">II", data[16:24])
         expected = 64 if "@2x" in path.name else 32
         assert (width, height) == (expected, expected)
+    rm_dir = tmp_path / "resources" / "rendermodels" / "ftbatterylink_ft"
+    assert (rm_dir / "ftbatterylink_ft.obj").is_file()
+    assert (rm_dir / "ftbatterylink_ft.mtl").is_file()
+    assert (rm_dir / "ftbatterylink_ft.tga").is_file()
+
+
+def test_production_openvr_bridge_and_settings_helpers(tmp_path: Path) -> None:
+    """本番モジュール ft_battery_link.openvr_bridge の書き出し・バックアップ・設定更新を検証する。"""
+    from ft_battery_link.engine import BatterySnapshot
+    from ft_battery_link.openvr_bridge import (
+        OpenVRBatteryBridge,
+        ensure_activate_multiple_drivers,
+    )
+
+    state_file = tmp_path / "openvr_battery_state.json"
+    bridge = OpenVRBatteryBridge(
+        state_file,
+        wall_clock_ms=lambda: 1_700_000_000_000,
+        mono_clock=lambda: 100.0,
+    )
+    snap = BatterySnapshot(soc=77, version="1.0.5", last_success=100.0, state=STATE_OK)
+    payload = bridge.publish_snapshot(snap, now_mono=100.0)
+    assert payload["status"] == "ok" and payload["soc"] == 77
+    eff = bridge_poc.evaluate_state_file(state_file, now_epoch_ms=1_700_000_000_000)
+    assert eff.connected is True and eff.soc_percent == 77
+
+    bridge.mark_stopped()
+    eff_stop = bridge_poc.evaluate_state_file(state_file, now_epoch_ms=1_700_000_000_000)
+    assert eff_stop.connected is False and eff_stop.reason == "inactive:stopped"
+
+    # steamvr.vrsettings の activateMultipleDrivers バックアップ付き有効化
+    svr = tmp_path / "steamvr.vrsettings"
+    svr.write_text(json.dumps({"steamvr": {"enableHomeApp": True}}), encoding="utf-8")
+    ok, changed = ensure_activate_multiple_drivers(svr)
+    assert ok is True and changed is True
+    assert (tmp_path / "steamvr.vrsettings.ftbatterylink.bak").is_file()
+    updated = json.loads(svr.read_text(encoding="utf-8"))
+    assert updated["steamvr"]["activateMultipleDrivers"] is True
+    # 2回目は変更なし
+    ok2, changed2 = ensure_activate_multiple_drivers(svr)
+    assert ok2 is True and changed2 is False
+
+
+def test_setup_iss_contains_steamvr_driver_register_and_unregister() -> None:
+    """インストーラー定義に SteamVR ドライバーの登録・解除が含まれること。"""
+    iss = (REPO_ROOT / "scripts" / "setup.iss").read_text(encoding="utf-8-sig")
+    assert "SteamVRDriver" in iss
+    assert "vrpathreg.exe" in iss
+    assert "RunVRPathReg('adddriver'" in iss
+    assert "RunVRPathReg('removedriver'" in iss
+    assert "openvr_battery_state.json" in iss

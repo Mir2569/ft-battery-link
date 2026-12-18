@@ -34,6 +34,8 @@ en.Desktop=Create a desktop shortcut
 ja.Desktop=デスクトップにショートカットを作成する
 en.Startup=Start FT Battery Link at sign-in
 ja.Startup=Windowsへのサインイン時にFT Battery Linkを起動する
+en.SteamVRDriver=Register SteamVR virtual battery driver (show FT in XSOverlay wrist battery list)
+ja.SteamVRDriver=SteamVR 仮想バッテリードライバーを登録する（XSOverlay 手首電池一覧に FT を表示）
 en.RemoveData=Delete settings and the remembered device address? Portable copies share this data.
 ja.RemoveData=設定と記憶した機器のアドレスも削除しますか？ ポータブル版でも同じデータを使用します。
 en.RemoveError=Some user data could not be removed.
@@ -104,8 +106,10 @@ begin
   OptionsPage.Add(CustomMessage('StartMenu'));
   OptionsPage.Add(CustomMessage('Desktop'));
   OptionsPage.Add(CustomMessage('Startup'));
+  OptionsPage.Add(CustomMessage('SteamVRDriver'));
   OptionsPage.Values[0] := GetPreviousData('Menu', '1') = '1';
   OptionsPage.Values[1] := GetPreviousData('Desktop', '0') = '1';
+  OptionsPage.Values[3] := GetPreviousData('SteamVRDriver', '1') = '1';
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -127,6 +131,41 @@ procedure RegisterPreviousData(PreviousDataKey: Integer);
 begin
   SetPreviousData(PreviousDataKey, 'Menu', IntToStr(Ord(OptionsPage.Values[0])));
   SetPreviousData(PreviousDataKey, 'Desktop', IntToStr(Ord(OptionsPage.Values[1])));
+  SetPreviousData(PreviousDataKey, 'SteamVRDriver', IntToStr(Ord(OptionsPage.Values[3])));
+end;
+
+function RegisterSteamVRDriver: Boolean;
+begin
+  Result := OptionsPage.Values[3];
+end;
+
+function FindVRPathReg: String;
+var
+  Cand1, Cand2: String;
+begin
+  Cand1 := ExpandConstant('{pf32}\Steam\steamapps\common\SteamVR\bin\win64\vrpathreg.exe');
+  if FileExists(Cand1) then
+  begin
+    Result := Cand1;
+    Exit;
+  end;
+  Cand2 := ExpandConstant('{pf64}\Steam\steamapps\common\SteamVR\bin\win64\vrpathreg.exe');
+  if FileExists(Cand2) then
+  begin
+    Result := Cand2;
+    Exit;
+  end;
+  Result := '';
+end;
+
+procedure RunVRPathReg(Action, DriverDir: String);
+var
+  Exe: String;
+  ResultCode: Integer;
+begin
+  Exe := FindVRPathReg;
+  if (Exe = '') or not DirExists(DriverDir) then Exit;
+  Exec(Exe, Action + ' "' + DriverDir + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 function AddMenu: Boolean;
@@ -183,7 +222,23 @@ begin
   Result := MemoDirInfo + NewLine + NewLine + CustomMessage('Options') +
     NewLine + Space + OptionLine('StartMenu', AddMenu) +
     NewLine + Space + OptionLine('Desktop', AddDesktop) +
-    NewLine + Space + OptionLine('Startup', StartAtLogin);
+    NewLine + Space + OptionLine('Startup', StartAtLogin) +
+    NewLine + Space + OptionLine('SteamVRDriver', RegisterSteamVRDriver);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  DriverDir: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  DriverDir := ExpandConstant('{app}\driver\ftbatterylink');
+  if FileExists(DriverDir + '\driver.vrdrivermanifest') then
+  begin
+    if RegisterSteamVRDriver then
+      RunVRPathReg('adddriver', DriverDir)
+    else
+      RunVRPathReg('removedriver', DriverDir);
+  end;
 end;
 
 function RemoveStartup: Boolean;
@@ -199,8 +254,17 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDir: String;
+  DataDir, LocalStateFile, DriverDir: String;
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    DriverDir := ExpandConstant('{app}\driver\ftbatterylink');
+    RunVRPathReg('removedriver', DriverDir);
+    LocalStateFile := ExpandConstant('{localappdata}\FTBatteryLink\openvr_battery_state.json');
+    if FileExists(LocalStateFile) then
+      DeleteFile(LocalStateFile);
+    Exit;
+  end;
   if CurUninstallStep <> usPostUninstall then Exit;
   { 別の場所に登録されたポータブル版には触れない }
   if RegisteredForDir(ExpandConstant('{app}')) then

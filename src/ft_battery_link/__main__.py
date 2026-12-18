@@ -17,6 +17,7 @@ from .gui import App
 from .local_http import LocalBatteryServer
 from .migration import migrate_legacy
 from .notify import SettingsNameNotifier, ThresholdNotifier
+from .openvr_bridge import OpenVRBatteryBridge
 from .single_instance import acquire, release, signal_existing
 from .state import load_verified_ip, save_verified_ip
 from .xsoverlay import XSOverlayClient
@@ -59,6 +60,7 @@ def _run() -> int:
 
     ws = XSOverlayClient(settings.xsoverlay_ws_url)
     local_http = LocalBatteryServer()
+    openvr_bridge = None if preview else OpenVRBatteryBridge(ttl_seconds=settings.expire_seconds)
     detect_fn = None
     if settings.use_baballonia_detection:
         path = Path(settings.baballonia_settings_path) if settings.baballonia_settings_path else default_settings_path()
@@ -75,13 +77,21 @@ def _run() -> int:
         save_verified=None if preview else save_verified_ip,
         load_verified=None if preview else load_verified_ip,
     )
-    app = App(settings, monitor, ws, local_http=local_http, start_minimized=start_minimized)  # on_status は App.__init__ で登録される
+    app = App(
+        settings,
+        monitor,
+        ws,
+        local_http=local_http,
+        openvr_bridge=openvr_bridge,
+        start_minimized=start_minimized,
+    )  # on_status は App.__init__ で登録される
     if preview:
         # 表示確認中は通信・設定保存・自動起動の変更を行わない
         for widget in (
             app.save_btn,
             app.auto_start_cb,
             app.auto_start_minimized_cb,
+            app.openvr_cb,
             app.local_http_cb,
             app.conn_btn,
             app.notify_btn,
@@ -96,6 +106,8 @@ def _run() -> int:
     try:
         app.run()
     finally:
+        if openvr_bridge is not None:
+            openvr_bridge.mark_stopped()
         local_http.stop()
         ws.stop()
     return 0

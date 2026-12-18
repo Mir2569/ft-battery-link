@@ -1,12 +1,17 @@
 {
   "driver_ftbatterylink": {
     "enable": true,
-    "loadPriority": -10,
+    "loadPriority": -100,
     "blocked_by_safe_mode": false,
-    "device_class": "generic_tracker",
-    "pose_is_valid": false,
+    "device_class": "controller",
+    "pose_is_valid": true,
+    "hidden_y_meters": -1000.0,
+    "register_delay_ms": 3000,
     "state_file_path": "",
     "poll_interval_ms": 1000,
     "default_ttl_seconds": 75
+  },
+  "trackers": {
+    "/devices/ftbatterylink/FTBATLINK-NAREFACE-01": "TrackerRole_Disabled"
   }
 }

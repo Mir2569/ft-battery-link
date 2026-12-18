@@ -103,8 +103,33 @@ def _render_ft_icon(size: int, rgba: tuple[int, int, int, int]) -> bytes:
     return _encode_png_rgba(size, size, pixels)
 
 
+def generate_empty_rendermodel(rendermodel_dir: Path) -> list[Path]:
+    """SteamVR がデフォルトの 3D メッシュへフォールバックしないよう、面積ゼロの不可視モデルを生成する。"""
+    rendermodel_dir.mkdir(parents=True, exist_ok=True)
+    stem = rendermodel_dir.name
+    obj_path = rendermodel_dir / f"{stem}.obj"
+    mtl_path = rendermodel_dir / f"{stem}.mtl"
+    tga_path = rendermodel_dir / f"{stem}.tga"
+
+    mtl_path.write_text(
+        f"newmtl empty\nKd 0.0 0.0 0.0\nd 0.0\nTr 1.0\nmap_Kd {stem}.tga\n",
+        encoding="ascii",
+    )
+    obj_path.write_text(
+        f"mtllib {stem}.mtl\nusemtl empty\n"
+        "v 0.0 0.0 0.0\nv 0.0 0.0 0.0\nv 0.0 0.0 0.0\n"
+        "vt 0.0 0.0\nvn 0.0 1.0 0.0\n"
+        "f 1/1/1 2/1/1 3/1/1\n",
+        encoding="ascii",
+    )
+    # 2x2 非圧縮 32-bit BGRA 完全透明 TGA
+    tga_header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, 2, 2, 32, 8)
+    tga_path.write_bytes(tga_header + (b"\x00\x00\x00\x00" * 4))
+    return [obj_path, mtl_path, tga_path]
+
+
 def generate_icons(icons_dir: Path) -> list[Path]:
-    """SteamVR 規約の 32x32 と 64x64(@2x) の ready / alert / off アイコンを生成する。"""
+    """SteamVR 規約の 32x32 と 64x64(@2x) の ready / alert / off アイコンおよび不可視モデルを生成する。"""
     icons_dir.mkdir(parents=True, exist_ok=True)
     specs = {
         "ft_ready": (255, 255, 255, 255),
@@ -117,6 +142,9 @@ def generate_icons(icons_dir: Path) -> list[Path]:
             out = icons_dir / f"{stem}{suffix}.png"
             out.write_bytes(_render_ft_icon(size, color))
             created.append(out)
+    # resources/icons の親が resources の場合は不可視レンダーモデルも同時に生成する
+    if icons_dir.name == "icons":
+        generate_empty_rendermodel(icons_dir.parent / "rendermodels" / "ftbatterylink_ft")
     return created
 
 

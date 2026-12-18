@@ -44,6 +44,7 @@ from .local_http import (
     LocalBatteryServer,
 )
 from .notify import ThresholdNotifier
+from .openvr_bridge import OpenVRBatteryBridge, is_driver_registered
 from .single_instance import close_activate_signal, listen_activate_signal, poll_activate_signal
 from .soc import validate_soc
 from .state import is_lan_ip_literal
@@ -499,12 +500,14 @@ class App:
         ws: XSOverlayClient,
         local_http: LocalBatteryServer | None = None,
         *,
+        openvr_bridge: OpenVRBatteryBridge | None = None,
         start_minimized: bool = False,
     ) -> None:
         self.settings = settings
         self.monitor = monitor
         self.ws = ws
         self.local_http = local_http
+        self.openvr_bridge = openvr_bridge
         self.notifier: ThresholdNotifier = monitor.notifier  # type: ignore[assignment]
 
         self._snap_lock = threading.Lock()
@@ -595,6 +598,13 @@ class App:
         if self.monitor.clock_now() - snap.last_success > self.settings.expire_seconds:
             return None
         return validate_soc(snap.soc)
+
+    def _wrist_status_text(self, lang: str) -> str:
+        if not self.settings.openvr_driver_enabled:
+            return t(lang, "wrist_off")
+        if getattr(self, "openvr_bridge", None) is not None and is_driver_registered():
+            return t(lang, "wrist_on")
+        return t(lang, "wrist_hold")
 
     def _local_http_status_text(self, lang: str) -> str:
         if self.local_http is None:
@@ -746,6 +756,7 @@ class App:
                 self.diag_line_label,
                 self._thresholds_hint_label,
                 self._host_hint_label,
+                self._openvr_hint_label,
                 self._settings_http_label,
                 self._theme_hint_label,
             ):
@@ -1461,6 +1472,24 @@ class App:
         )
         self.auto_start_minimized_cb.pack(fill="x", padx=(20, 0), pady=(0, 2))
 
+        self.openvr_var = tk.BooleanVar(value=self.settings.openvr_driver_enabled)
+        self.openvr_cb = tk.Checkbutton(
+            opt_card, text=t(lang, "openvr_enable"), variable=self.openvr_var, **cb_kw
+        )
+        self.openvr_cb.pack(fill="x", pady=(4, 0))
+        self._openvr_hint_label = tk.Label(
+            opt_card,
+            text=t(lang, "openvr_hint"),
+            bg=p["card"],
+            fg=p["fg_muted"],
+            font=(FONT_FAMILY, 8),
+            anchor="w",
+            justify="left",
+            wraplength=wrap_w,
+        )
+        self._openvr_hint_label.pack(fill="x", padx=(20, 0), pady=(1, 4))
+        self._muted_labels.append(self._openvr_hint_label)
+
         self.local_http_var = tk.BooleanVar(value=self.settings.local_http_enabled)
         self.local_http_cb = tk.Checkbutton(
             opt_card, text=t(lang, "local_http_enable"), variable=self.local_http_var, **cb_kw
@@ -1469,6 +1498,7 @@ class App:
         self._checkbuttons.extend([
             self.auto_start_cb,
             self.auto_start_minimized_cb,
+            self.openvr_cb,
             self.local_http_cb,
         ])
         self._sync_auto_start_minimized_state()
@@ -1587,9 +1617,11 @@ class App:
         """言語切替時に全ラベル・トレイメニューを再適用する。"""
         lang = self.settings.language
         self.root.title(t(lang, "app_title"))
-        self.wrist_label.config(
-            text=t(lang, "wrist_on") if self.settings.wrist_battery_display else t(lang, "wrist_hold")
-        )
+        self.wrist_label.config(text=self._wrist_status_text(lang))
+        if hasattr(self, "openvr_cb"):
+            self.openvr_cb.config(text=t(lang, "openvr_enable"))
+        if hasattr(self, "_openvr_hint_label"):
+            self._openvr_hint_label.config(text=t(lang, "openvr_hint"))
         self.thresholds_label.config(text=t(lang, "thresholds"))
         self.device_host_label.config(text=t(lang, "device_host"))
         self.auto_start_cb.config(text=t(lang, "auto_start"))
@@ -1674,6 +1706,9 @@ class App:
             snap = self.monitor.test_fetch_now() if testing else self.monitor.tick()
             with self._snap_lock:
                 self._snapshot = snap
+            openvr_bridge = getattr(self, "openvr_bridge", None)
+            if openvr_bridge is not None and self.settings.openvr_driver_enabled:
+                openvr_bridge.publish_snapshot(snap, now_mono=self.monitor.clock_now())
             if testing:
                 self._post(lambda state=snap.state: self._show_test(state))
             if callable(command):
@@ -1893,6 +1928,11 @@ class App:
             self._sync_local_http_labels(lang)
         finally:
             if (stop is None or not stop.is_set()) and not self._want_quit.is_set():
+                if getattr(self, "_ui_tick_id", None) is not None:
+                    try:
+                        self.root.after_cancel(self._ui_tick_id)
+                    except tk.TclError:
+                        pass
                 try:
                     self._ui_tick_id = self.root.after(_UI_TICK_INTERVAL_MS, self._ui_tick)
                 except tk.TclError:
@@ -1992,6 +2032,12 @@ class App:
             raw_min if isinstance(raw_min, bool) else self.settings.auto_start_minimized
         )
         normalized_thresholds = sorted(set(thresholds), reverse=True)
+        raw_openvr = (
+            self.openvr_var.get()
+            if hasattr(self, "openvr_var")
+            else self.settings.openvr_driver_enabled
+        )
+        openvr_enabled = raw_openvr if isinstance(raw_openvr, bool) else self.settings.openvr_driver_enabled
         # GUIで変更していない設定項目（周期・検出・WS URL等）を保持する
         overrides = {
             **asdict(self.settings),
@@ -2001,6 +2047,7 @@ class App:
             "auto_start": self.auto_start_var.get(),
             "auto_start_minimized": auto_start_minimized,
             "local_http_enabled": self.local_http_var.get(),
+            "openvr_driver_enabled": openvr_enabled,
             "theme": theme_value,
         }
         if normalized_thresholds != list(self.settings.thresholds):
@@ -2067,6 +2114,17 @@ class App:
             else:
                 self.local_http.stop()
             self._sync_local_http_labels(lang)
+        openvr_bridge = getattr(self, "openvr_bridge", None)
+        if openvr_bridge is not None:
+            if s.openvr_driver_enabled:
+                with self._snap_lock:
+                    snap_for_ovr = self._snapshot
+                if snap_for_ovr is not None:
+                    openvr_bridge.publish_snapshot(snap_for_ovr, now_mono=self.monitor.clock_now())
+            else:
+                openvr_bridge.mark_stopped()
+        if hasattr(self, "wrist_label"):
+            self.wrist_label.config(text=self._wrist_status_text(lang))
         if isinstance(getattr(self, "progress", None), BatteryGauge):
             with self._snap_lock:
                 snap = self._snapshot

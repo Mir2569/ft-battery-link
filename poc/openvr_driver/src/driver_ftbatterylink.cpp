@@ -224,6 +224,9 @@ EffectiveBatteryState EvaluateState(const BatteryStateFile& file, int64_t now_ep
 }
 
 vr::ETrackedDeviceClass ParseDeviceClass(const std::string& name) noexcept {
+    if (name == "controller") {
+        return vr::TrackedDeviceClass_Controller;
+    }
     if (name == "tracking_reference") {
         return vr::TrackedDeviceClass_TrackingReference;
     }
@@ -235,9 +238,16 @@ vr::ETrackedDeviceClass ParseDeviceClass(const std::string& name) noexcept {
 
 class FtBatteryDeviceDriver final : public vr::ITrackedDeviceServerDriver {
 public:
-    FtBatteryDeviceDriver(std::string state_file_path, bool report_pose_valid, int64_t default_ttl_seconds)
+    FtBatteryDeviceDriver(
+        std::string state_file_path,
+        vr::ETrackedDeviceClass device_class,
+        bool report_pose_valid,
+        double hidden_y_meters,
+        int64_t default_ttl_seconds)
         : state_file_path_(std::move(state_file_path)),
+          device_class_(device_class),
           report_pose_valid_(report_pose_valid),
+          hidden_y_meters_(hidden_y_meters),
           default_ttl_seconds_(default_ttl_seconds) {}
 
     vr::EVRInitError Activate(uint32_t unObjectId) override {
@@ -248,13 +258,25 @@ public:
         props->SetStringProperty(prop_container_, vr::Prop_TrackingSystemName_String, kTrackingSystemName);
         props->SetStringProperty(prop_container_, vr::Prop_ModelNumber_String, kDeviceModel);
         props->SetStringProperty(prop_container_, vr::Prop_SerialNumber_String, kDeviceSerial);
+        props->SetStringProperty(
+            prop_container_,
+            vr::Prop_RenderModelName_String,
+            "{ftbatterylink}/rendermodels/ftbatterylink_ft");
+        props->SetStringProperty(prop_container_, vr::Prop_RegisteredDeviceType_String, "ftbatterylink/FT");
+        props->SetStringProperty(prop_container_, vr::Prop_ControllerType_String, "ftbatterylink_battery");
+        props->SetStringProperty(
+            prop_container_,
+            vr::Prop_InputProfilePath_String,
+            "{ftbatterylink}/input/ftbatterylink_profile.json");
         props->SetStringProperty(prop_container_, vr::Prop_ManufacturerName_String, kDeviceManufacturer);
         props->SetStringProperty(prop_container_, vr::Prop_ResourceRoot_String, kTrackingSystemName);
 
-        // 位置追跡を行わない設計のデバイスであることを SteamVR へ明示する
-        props->SetBoolProperty(prop_container_, vr::Prop_NeverTracked_Bool, true);
-        props->SetBoolProperty(prop_container_, vr::Prop_IgnoreMotionForStandby_Bool, true);
+        // 左右の手コントローラー割り当てから完全に除外する（IsRoleAllowedAsHand == false）
         props->SetInt32Property(prop_container_, vr::Prop_ControllerRoleHint_Int32, vr::TrackedControllerRole_OptOut);
+        props->SetInt32Property(prop_container_, vr::Prop_ControllerHandSelectionPriority_Int32, -10000);
+
+        // Prop_NeverTracked_Bool を有効にすると XSOverlay の機器一覧から除外されるため設定しない
+        props->SetBoolProperty(prop_container_, vr::Prop_IgnoreMotionForStandby_Bool, true);
 
         // バッテリー関連の初期プロパティ（未取得状態から開始）
         props->SetBoolProperty(prop_container_, vr::Prop_DeviceIsWireless_Bool, true);
@@ -331,6 +353,16 @@ public:
 
             last_state_ = next;
             has_pushed_initial_ = true;
+            char logbuf[192];
+            std::snprintf(
+                logbuf,
+                sizeof(logbuf),
+                "ftbatterylink: state updated (id=%u, connected=%d, soc=%d, pose_valid=%d)\n",
+                object_id_,
+                next.connected ? 1 : 0,
+                next.soc_percent,
+                (next.connected && report_pose_valid_) ? 1 : 0);
+            LogDriver(logbuf);
         } catch (...) {
         }
     }
@@ -341,19 +373,25 @@ private:
         pose.qWorldFromDriverRotation = {1.0, 0.0, 0.0, 0.0};
         pose.qDriverFromHeadRotation = {1.0, 0.0, 0.0, 0.0};
         pose.qRotation = {1.0, 0.0, 0.0, 0.0};
+        // プレイエリア床中央 (0, 0, 0) への出現を防ぐため、座標を地下遠方へ退避する
+        pose.vecPosition[0] = 0.0;
+        pose.vecPosition[1] = hidden_y_meters_;
+        pose.vecPosition[2] = 0.0;
         pose.deviceIsConnected = connected;
         if (connected && report_pose_valid_) {
             pose.poseIsValid = true;
             pose.result = vr::TrackingResult_Running_OK;
         } else {
             pose.poseIsValid = false;
-            pose.result = connected ? vr::TrackingResult_Running_OK : vr::TrackingResult_Uninitialized;
+            pose.result = connected ? vr::TrackingResult_Running_OutOfRange : vr::TrackingResult_Uninitialized;
         }
         return pose;
     }
 
     std::string state_file_path_;
-    bool report_pose_valid_ = false;
+    vr::ETrackedDeviceClass device_class_ = vr::TrackedDeviceClass_Controller;
+    bool report_pose_valid_ = true;
+    double hidden_y_meters_ = -1000.0;
     int64_t default_ttl_seconds_ = 75;
     uint32_t object_id_ = vr::k_unTrackedDeviceIndexInvalid;
     vr::PropertyContainerHandle_t prop_container_ = vr::k_ulInvalidPropertyContainer;
@@ -367,11 +405,13 @@ public:
     vr::EVRInitError Init(vr::IVRDriverContext* pDriverContext) override {
         VR_INIT_SERVER_DRIVER_CONTEXT(pDriverContext);
 
-        std::string device_class_name = "generic_tracker";
-        bool pose_is_valid = false;
+        std::string device_class_name = "controller";
+        bool pose_is_valid = true;
+        double hidden_y_meters = -1000.0;
         std::string state_file_path;
         int32_t poll_interval_ms = 1000;
         int32_t default_ttl_seconds = 75;
+        int32_t register_delay_ms = 3000;
 
         try {
             vr::EVRSettingsError err = vr::VRSettingsError_None;
@@ -385,6 +425,12 @@ public:
             const bool cfg_pose = vr::VRSettings()->GetBool(kDriverSection, "pose_is_valid", &err);
             if (err == vr::VRSettingsError_None) {
                 pose_is_valid = cfg_pose;
+            }
+
+            err = vr::VRSettingsError_None;
+            const float cfg_hidden_y = vr::VRSettings()->GetFloat(kDriverSection, "hidden_y_meters", &err);
+            if (err == vr::VRSettingsError_None) {
+                hidden_y_meters = static_cast<double>(cfg_hidden_y);
             }
 
             err = vr::VRSettingsError_None;
@@ -405,6 +451,12 @@ public:
             if (err == vr::VRSettingsError_None && cfg_ttl >= 5 && cfg_ttl <= 3600) {
                 default_ttl_seconds = cfg_ttl;
             }
+
+            err = vr::VRSettingsError_None;
+            const int32_t cfg_delay = vr::VRSettings()->GetInt32(kDriverSection, "register_delay_ms", &err);
+            if (err == vr::VRSettingsError_None && cfg_delay >= 0 && cfg_delay <= 15000) {
+                register_delay_ms = cfg_delay;
+            }
         } catch (...) {
         }
 
@@ -412,25 +464,38 @@ public:
             state_file_path = DefaultStateFilePath();
         }
         poll_interval_ms_ = poll_interval_ms;
+        register_delay_ms_ = register_delay_ms;
+        init_time_ms_ = NowEpochMs();
+        device_registered_ = false;
+        device_class_ = ParseDeviceClass(device_class_name);
 
         device_ = std::make_unique<FtBatteryDeviceDriver>(
-            state_file_path, pose_is_valid, static_cast<int64_t>(default_ttl_seconds));
+            state_file_path,
+            device_class_,
+            pose_is_valid,
+            hidden_y_meters,
+            static_cast<int64_t>(default_ttl_seconds));
 
-        const vr::ETrackedDeviceClass device_class = ParseDeviceClass(device_class_name);
-        const bool added = vr::VRServerDriverHost()->TrackedDeviceAdded(
-            kDeviceSerial, device_class, device_.get());
-        if (!added) {
-            LogDriver("ftbatterylink: TrackedDeviceAdded returned false (check activateMultipleDrivers).\n");
-            device_.reset();
-            return vr::VRInitError_Driver_Failed;
+        // VRChat 等の FBT キャリブレーションへ混入しないよう、GenericTracker 時はロールを Disabled に固定する
+        if (device_class_ == vr::TrackedDeviceClass_GenericTracker) {
+            try {
+                const std::string device_path =
+                    std::string("/devices/") + kTrackingSystemName + "/" + kDeviceSerial;
+                vr::VRSettings()->SetString("trackers", device_path.c_str(), "TrackerRole_Disabled");
+            } catch (...) {
+            }
         }
 
+        if (register_delay_ms_ <= 0) {
+            TryRegisterDevice();
+        }
         last_poll_ms_ = NowEpochMs();
         return vr::VRInitError_None;
     }
 
     void Cleanup() override {
         device_.reset();
+        device_registered_ = false;
         VR_CLEANUP_SERVER_DRIVER_CONTEXT();
     }
 
@@ -443,6 +508,24 @@ public:
             return;
         }
         const int64_t now_ms = NowEpochMs();
+        if (!device_registered_) {
+            // Virtual Desktop 等の左右コントローラーより後の ID になり、かつ ID < 16 を維持するタイミングで登録する
+            int occupied = 0;
+            try {
+                vr::TrackedDevicePose_t poses[16]{};
+                vr::VRServerDriverHost()->GetRawTrackedDevicePoses(0.0f, poses, 16);
+                for (int i = 1; i < 16; ++i) {
+                    if (poses[i].bDeviceIsConnected) {
+                        ++occupied;
+                    }
+                }
+            } catch (...) {
+            }
+            if (now_ms - init_time_ms_ >= register_delay_ms_ || occupied >= 12) {
+                TryRegisterDevice();
+            }
+            return;
+        }
         if (now_ms - last_poll_ms_ >= poll_interval_ms_) {
             last_poll_ms_ = now_ms;
             device_->PollAndUpdate(false);
@@ -457,9 +540,30 @@ public:
     void LeaveStandby() override {}
 
 private:
+    void TryRegisterDevice() noexcept {
+        if (device_registered_ || !device_) {
+            return;
+        }
+        try {
+            const bool added = vr::VRServerDriverHost()->TrackedDeviceAdded(
+                kDeviceSerial, device_class_, device_.get());
+            if (!added) {
+                LogDriver("ftbatterylink: TrackedDeviceAdded returned false (check activateMultipleDrivers).\n");
+                device_.reset();
+                return;
+            }
+            device_registered_ = true;
+        } catch (...) {
+        }
+    }
+
     std::unique_ptr<FtBatteryDeviceDriver> device_;
+    vr::ETrackedDeviceClass device_class_ = vr::TrackedDeviceClass_Controller;
     int64_t poll_interval_ms_ = 1000;
+    int64_t register_delay_ms_ = 3000;
+    int64_t init_time_ms_ = 0;
     int64_t last_poll_ms_ = 0;
+    bool device_registered_ = false;
 };
 
 FtBatteryServerProvider g_server_provider;
