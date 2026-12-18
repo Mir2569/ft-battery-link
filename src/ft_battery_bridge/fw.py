@@ -31,6 +31,10 @@ STATE_CANNOT_VERIFY = "cannot_verify"
 class RegistryFormatError(Exception):
     """レジストリJSONの形式が未知。"""
 
+    def __init__(self, message: str, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 @dataclass
 class RegistryEntry:
@@ -52,6 +56,7 @@ class FwResult:
     source_url: str | None = None
     newer: bool | None = None
     reason: str = ""
+    reason_code: str = ""
 
 
 def load_registry(path: Path) -> list[RegistryEntry]:
@@ -59,22 +64,22 @@ def load_registry(path: Path) -> list[RegistryEntry]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
-        raise RegistryFormatError("読み込み失敗") from exc
+        raise RegistryFormatError("読み込み失敗", "fw_reason_read_failed") from exc
     except (ValueError, RecursionError) as exc:
-        raise RegistryFormatError("JSON不正") from exc
+        raise RegistryFormatError("JSON不正", "fw_reason_invalid_json") from exc
     # bool は int のサブクラスなので schema_version=true を通さない
     schema = data.get("schema_version") if isinstance(data, dict) else None
     if type(schema) is not int or schema != 1:
-        raise RegistryFormatError("schema_version=1 の形式のみ")
+        raise RegistryFormatError("schema_version=1 の形式のみ", "fw_reason_invalid_schema")
     entries = data.get("entries")
     if not isinstance(entries, list):
-        raise RegistryFormatError("entries は配列")
+        raise RegistryFormatError("entries は配列", "fw_reason_invalid_entries")
     result: list[RegistryEntry] = []
     for e in entries:
         if not isinstance(e, dict):
-            raise RegistryFormatError("entry はオブジェクト")
+            raise RegistryFormatError("entry はオブジェクト", "fw_reason_invalid_entry")
         if not all(isinstance(e.get(k), str) for k in ("device", "version", "verified_at", "source_url")):
-            raise RegistryFormatError("entry の文字列フィールド不足")
+            raise RegistryFormatError("entry の文字列フィールド不足", "fw_reason_missing_fields")
         result.append(RegistryEntry(e["device"], e["version"], e["verified_at"], e["source_url"]))
     return result
 
@@ -135,31 +140,71 @@ def check_firmware(
     try:
         entries = load_registry(registry_path)
     except RegistryFormatError as exc:
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason=str(exc))
+        return FwResult(
+            STATE_CANNOT_VERIFY,
+            current_version,
+            reason=str(exc),
+            reason_code=exc.code,
+        )
 
     candidates = [e for e in entries if e.device == device]
     if not candidates:
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="該当機器の登録なし")
+        return FwResult(
+            STATE_CANNOT_VERIFY,
+            current_version,
+            reason="該当機器の登録なし",
+            reason_code="fw_reason_no_entry",
+        )
     if len({e.version for e in candidates}) > 1:
         # 同一機器に矛盾する複数登録は安全側に確認不可
-        return FwResult(STATE_CANNOT_VERIFY, current_version, reason="登録情報が矛盾（複数版）")
+        return FwResult(
+            STATE_CANNOT_VERIFY,
+            current_version,
+            reason="登録情報が矛盾（複数版）",
+            reason_code="fw_reason_conflicting_entries",
+        )
 
     # 最新採用前の全候補を検証する（過去エントリの不正も見逃さない）
     for e in candidates:
         if not _source_is_official(e.source_url):
-            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="出典が公式ドメインでない")
+            return FwResult(
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="出典が公式ドメインでない",
+                reason_code="fw_reason_unofficial_source",
+            )
         if e.parsed() is None:
-            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="版形式が未知")
+            return FwResult(
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="版形式が未知",
+                reason_code="fw_reason_unknown_version",
+            )
         verified = _parse_verified_at(e.verified_at)
         if verified is None:
-            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未知形式")
+            return FwResult(
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="確認日時が未知形式",
+                reason_code="fw_reason_invalid_verified_at",
+            )
         age = _age_days(_to_utc(verified), now_utc)
         if age is None:
-            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="確認日時が未来または比較不能")
+            return FwResult(
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="確認日時が未来または比較不能",
+                reason_code="fw_reason_future_verified_at",
+            )
         if age > max_age_days:
             return FwResult(
-                STATE_CANNOT_VERIFY, current_version, reason="確認情報が古い",
-                latest=e.version, verified_at=e.verified_at, source_url=e.source_url,
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="確認情報が古い",
+                latest=e.version,
+                verified_at=e.verified_at,
+                source_url=e.source_url,
+                reason_code="fw_reason_stale",
             )
 
     entry = candidates[-1]  # 全候補検証済みのうち最新登録を採用
@@ -169,8 +214,15 @@ def check_firmware(
         from .version import is_newer
         newer = is_newer(entry.version, current_version)
         if newer is None:
-            return FwResult(STATE_CANNOT_VERIFY, current_version, reason="現版の形式が未知",
-                            latest=entry.version, verified_at=entry.verified_at, source_url=entry.source_url)
+            return FwResult(
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="現版の形式が未知",
+                latest=entry.version,
+                verified_at=entry.verified_at,
+                source_url=entry.source_url,
+                reason_code="fw_reason_unknown_current",
+            )
     return FwResult(
         STATE_VERIFIED, current_version, entry.version, entry.verified_at, entry.source_url, newer
     )

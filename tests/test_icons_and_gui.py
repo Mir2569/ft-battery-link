@@ -10,6 +10,7 @@ import pytest
 
 from ft_battery_bridge import config, gui, icons
 from ft_battery_bridge.engine import BatterySnapshot, STATE_FAILED, STATE_OK
+from ft_battery_bridge.fw import FwResult, STATE_CANNOT_VERIFY
 from ft_battery_bridge.i18n import t
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -271,6 +272,26 @@ def test_real_gui_tabs_themes_language_and_preview():
         for widget in (app.save_btn, app.auto_start_cb, app.local_http_cb, app.conn_btn, app.notify_btn):
             widget.config(state="disabled")
             assert widget.cget("state") == "disabled"
+
+        # FW確認不可の理由が現在言語で表示され、言語切替で英語・日本語に追従すること
+        fw_res = FwResult(
+            STATE_CANNOT_VERIFY,
+            "1.0.4c",
+            reason="該当機器の登録なし",
+            reason_code="fw_reason_no_entry",
+        )
+        app._apply_fw_result("en", fw_res)
+        assert app.fw_latest.cget("text") == (
+            f"{t('en', 'fw_cannot_verify')} ({t('en', 'fw_reason_no_entry')})"
+        )
+        app.toggle_language()  # en -> ja
+        assert app.fw_latest.cget("text") == (
+            f"{t('ja', 'fw_cannot_verify')} ({t('ja', 'fw_reason_no_entry')})"
+        )
+        app.toggle_language()  # ja -> en
+        assert app.fw_latest.cget("text") == (
+            f"{t('en', 'fw_cannot_verify')} ({t('en', 'fw_reason_no_entry')})"
+        )
     finally:
         app.destroy()
         gc.collect()

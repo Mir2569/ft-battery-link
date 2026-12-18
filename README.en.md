@@ -9,6 +9,14 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 > [!IMPORTANT]
 > Windows 10/11 x64 only. macOS / Linux are not supported (uses Windows-only APIs such as tray residency and the HKCU Run key). The EXE needs no Python; running from source requires Python 3.12.
 
+## Screenshots (Reference)
+
+| Overview (Dark) | Settings (Light) |
+| --- | --- |
+| ![Overview tab (Dark theme)](docs/images/screenshot-en-dark.png) | ![Settings tab (Light theme)](docs/images/screenshot-en-light-settings.png) |
+
+> Note: Reference screenshots rendered with synthetic sample data (no real device IPs or personal settings).
+
 ## Features
 
 - Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). JSON files up to 1 MiB are parsed locally. Full settings and credentials are never stored. Video is never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
@@ -17,8 +25,9 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryBridge\state.json`), and used as an automatic fallback when discovery returns no target. A settings button opens the device's root page (`/` only; `/ota` is never used)
 - Post-FW settings-name notice: when the firmware version changed and the settings name was empty or changed, a recovery notice is sent once
 - Battery: reads only the first 256 bytes of the device root page `/`, extracting `window.__SOC` (integer validated 0–100) and `window.__VER` independently; battery still shown when the version marker is missing
+  - If the fixed URL is absent from the first 256 bytes, the bridge also recognizes a complete integer battery assignment (0–100) paired with a valid `window.__MDNS` assignment (including an empty string). No firmware version is required.
   - If the battery digits end at byte 256, the app skips that reading for display and notifications because more digits may follow.
-- While XSOverlay runs: fetch every 30s, display refresh every 15s, data expires after 75s
+- Continuous sampling: fetch every 30s, display refresh every 15s, data expires after 75s (polling, display updates, and expiry continue regardless of XSOverlay state; only notifications pause while XSOverlay is stopped)
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart. `SendNotification` attaches the original app icon (`useBase64Icon`, falling back safely to no icon if loading fails)
 - Firmware check: current version, verified latest version, verified date, manual check, optional check every 24h (default OFF). Only source-verified entries are treated as latest; otherwise "Cannot verify"
 - JA/EN GUI: system-following/dark/light theme switching, large color-coded battery percentage & custom threshold-marked battery gauge, connection/XSOverlay/wrist-display status, last update, Overview/Settings tabs with enlarged active tab header, FW fields, threshold editing, connection/notification tests, settings save, diagnostics, and original face+battery window/tray/EXE icons
@@ -35,7 +44,6 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - `discovery.py`: extracts only the host from Baballonia's `LocalSettings.json` (`LastOpenedFaceCamera`)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
 - `state.py`: verified last IP remembered locally only (`state.json`; never sent externally)
-- If the fixed URL is absent from the first 256 bytes, the bridge also recognizes a complete integer battery assignment (0–100) paired with a valid `window.__MDNS` assignment (including an empty string). No firmware version is required.
 - `fetch.py`: reads only the first 256 bytes of `GET /` from LAN devices; rejects redirects, loopback, other devices
 - `soc.py`: independent extraction/validation of `window.__SOC` / `__VER` / `__MDNS` (single source of truth)
 - `version.py`: version parsing and comparison (single source of truth)
@@ -77,26 +85,27 @@ Intended for environments that already have a compatible display client reading 
 
 ## Update / Recovery / Removal
 
-- Update: verify and extract the new ZIP, then exit the app and replace the entire folder including lib and licenses
+- Update: verify and extract the new ZIP, then exit the app and replace the entire folder including `lib/`, `licenses/`, and `LICENSE`
 - Recovery: delete `settings.json` to restart with defaults
-- Removal: delete the EXE and `%APPDATA%\FTBatteryBridge`; if auto-start was enabled, turn it OFF in the app first (removes the `FTBatteryBridge` value under the HKCU Run key)
+- Removal: if auto-start was enabled, turn it OFF in the app and click Save settings before exiting (removes the `FTBatteryBridge` value under the HKCU Run key), then delete the entire extracted ZIP folder (EXE, `lib/`, `licenses/`, `LICENSE`, etc.) and `%APPDATA%\FTBatteryBridge`
 
 ## Troubleshooting
 
-- Connection failure ("cannot resolve to an IPv4 inside the LAN") → mistyped target, or the host resolves outside the LAN. Check the device IP / Baballonia settings (manual target takes priority over auto-discovery)
+- Shows "Connection failed" → mistyped target, a host resolving outside the LAN, or device powered off / unreachable. Check the device IP / Baballonia settings (manual target takes priority over auto-discovery)
 - Auto-discovery does not work → Baballonia not installed, or `LastOpenedFaceCamera` is empty. Open the Face Camera in Baballonia once, or set `device_host` manually
 - Battery shows "-" / data expired → device powered off or network failure. The app never concludes "device gone"; it recovers automatically on successful communication
 - "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
 - No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
-- FW shows "Cannot verify" → no source-verified information exists (no official machine-readable latest-version source confirmed). This is correct behavior per spec; unverified versions are never treated as latest
+- FW shows "Cannot verify (...)" → no source-verified information exists (no official machine-readable latest-version source confirmed), or the verification entry is stale/unrecognized. This is correct behavior per spec; unverified versions are never treated as latest
 - "Local HTTP: port conflict" → another process (such as a legacy bridge) is using `127.0.0.1:42137`. Stop that process and click Save settings again (normal battery polling and notifications continue)
 - Corrupted settings → delete `settings.json` to restart with defaults
-- Before sharing diagnostic text in issues etc., check that it contains no personal IPs, emails, or personal paths
+- Before sharing diagnostic text in issues etc., check that it contains no personal IPs, emails, personal paths, or credentials
 
 ## Development / Build
 
 ```
 python -m venv .venv
+.venv\Scripts\activate      # PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 python -m pytest tests -q
 python scripts/build.py   # dist/: EXE, ZIP, SHA256SUMS.txt
@@ -104,12 +113,12 @@ python scripts/build.py   # dist/: EXE, ZIP, SHA256SUMS.txt
 
 ## Privacy
 
-No usage statistics. Only the first bytes of the LAN device's `/` and the local XSOverlay WebSocket are accessed. No video, full settings, or credentials are fetched or stored. Only when Local HTTP compat is explicitly enabled can other apps or permitted local display browser contexts on the same PC read the numeric battery value (`0`–`100` or `null`) from `http://127.0.0.1:42137/ft` and the app icon PNG from `http://127.0.0.1:42137/icon.png`; external site `Origin`s (`https://` or non-local `http://`), invalid `Host`/paths, and device IPs, settings, or firmware versions are never exposed. See docs/privacy.md.
+No usage statistics. Only the local Baballonia settings file `LocalSettings.json` (reading `LastOpenedFaceCamera` only), the first 256 bytes of `GET /` on the LAN device, and the local XSOverlay WebSocket are accessed. No video, full settings, or credentials are fetched or stored. Only when Local HTTP compat is explicitly enabled can other apps or permitted local display browser contexts on the same PC read the numeric battery value (`0`–`100` or `null`) from `http://127.0.0.1:42137/ft` and the app icon PNG from `http://127.0.0.1:42137/icon.png`; external site `Origin`s (`https://` or non-local `http://`), invalid `Host`/paths, and device IPs, settings, or firmware versions are never exposed. See [docs/privacy.md](docs/privacy.md#privacy-policy).
 
 ## Investigation / Licenses
 
-- Terms/API investigation: docs/investigation.md (confirmation date, URLs, quotes, reasoning, unconfirmed points)
-- Third-party licenses: docs/third_party_licenses.md
+- Terms/API investigation: [docs/investigation.md](docs/investigation.md) (confirmation date, URLs, quotes, reasoning, unconfirmed points)
+- Third-party licenses: [docs/third_party_licenses.md](docs/third_party_licenses.md)
 - This app's code: MIT (LICENSE)
 
 ## Unmeasured
