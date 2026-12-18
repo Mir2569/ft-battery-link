@@ -215,3 +215,127 @@ def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch):
     app.auto_start_var.set.assert_called_with(False)
     assert config.load_settings().auto_start is False
     app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
+
+
+def test_auto_start_minimized_cli_and_registration(monkeypatch):
+    registry = MagicMock()
+    monkeypatch.setitem(sys.modules, "winreg", registry)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert auto_start.enable("X:/test app/app.exe", minimized=True)
+    assert registry.SetValueEx.call_args.args[-1] == '"X:/test app/app.exe" --minimized'
+
+    for argv, expected_minimized in (
+        (["app", "--minimized"], True),
+        (["app", "--preview", "--minimized"], False),
+    ):
+        monkeypatch.setattr(sys, "argv", argv)
+        monkeypatch.setattr(sys, "frozen", False, raising=False)
+        monkeypatch.setattr(entry, "load_settings", lambda: entry.Settings(use_baballonia_detection=False))
+        app_mock, ws_mock = Mock(), Mock()
+        monkeypatch.setattr(entry, "App", app_mock)
+        monkeypatch.setattr(entry, "XSOverlayClient", ws_mock)
+        monkeypatch.setattr(entry, "LocalBatteryServer", Mock())
+        monkeypatch.setattr(entry, "BatteryMonitor", Mock())
+        assert entry._run() == 0
+        assert app_mock.call_args.kwargs["start_minimized"] is expected_minimized
+
+
+def test_gui_save_auto_start_minimized_and_rollback(monkeypatch):
+    calls = []
+
+    def fake_enable(*, minimized=False):
+        calls.append(minimized)
+        return True
+
+    app = MagicMock(settings=config.Settings(), _commands=queue.Queue(), local_http=None)
+    app.ws.connected = False
+    app.threshold_var.get.return_value = "20,10,5"
+    app.host_var.get.return_value = ""
+    app.auto_start_var.get.return_value = True
+    app.auto_start_minimized_var.get.return_value = True
+    app.fw_auto_var.get.return_value = False
+    app.local_http_var.get.return_value = False
+    monkeypatch.setattr(auto_start, "enable", fake_enable)
+    gui.App.save(app)
+    assert calls == [True]
+    assert app.settings.auto_start is True
+    assert app.settings.auto_start_minimized is True
+    loaded = config.load_settings()
+    assert loaded.auto_start is True and loaded.auto_start_minimized is True
+
+    monkeypatch.setattr(auto_start, "enable", lambda *, minimized=False: False)
+    gui.App.save(app)
+    assert app.settings.auto_start is False
+    app.auto_start_var.set.assert_called_with(False)
+    app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
+
+
+def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch):
+    app = gui.App.__new__(gui.App)
+    app.root = Mock()
+    app.settings = config.Settings()
+    app.local_http = None
+    app._stop = threading.Event()
+    app._commands = queue.Queue()
+    app._ui_tick_id = None
+    app._scroll_idle_id = None
+    app._want_show = threading.Event()
+    app._want_quit = threading.Event()
+    app._tray_ready = threading.Event()
+    app._start_minimized = True
+    app._make_tray = Mock(return_value=None)
+    app.run()
+    app.root.deiconify.assert_called_once()
+
+    if sys.platform == "win32":
+        class _SilentFailIcon:
+            def __init__(self, *args, **kwargs):
+                self._visible = False
+                self.setup_fn = None
+
+            @property
+            def visible(self):
+                return self._visible
+
+            @visible.setter
+            def visible(self, value):
+                # 通知アイコン登録失敗などで visible=True にならないケースを模擬
+                self._visible = False
+
+            def run_detached(self, setup):
+                self.setup_fn = setup
+
+        app2 = gui.App.__new__(gui.App)
+        app2.root = Mock()
+        app2.settings = config.Settings()
+        app2._want_show = threading.Event()
+        app2._want_quit = threading.Event()
+        app2._tray_ready = threading.Event()
+        app2._start_minimized = True
+        monkeypatch.setattr(gui.pystray, "Icon", _SilentFailIcon)
+        tray = app2._make_tray()
+        tray.setup_fn(tray)
+        assert app2._tray_ready.is_set()
+        assert app2._want_show.is_set()
+
+        class _RaisingIcon(_SilentFailIcon):
+            @property
+            def visible(self):
+                return False
+
+            @visible.setter
+            def visible(self, value):
+                raise OSError("tray unavailable")
+
+        app3 = gui.App.__new__(gui.App)
+        app3.root = Mock()
+        app3.settings = config.Settings()
+        app3._want_show = threading.Event()
+        app3._want_quit = threading.Event()
+        app3._tray_ready = threading.Event()
+        app3._start_minimized = True
+        monkeypatch.setattr(gui.pystray, "Icon", _RaisingIcon)
+        tray3 = app3._make_tray()
+        tray3.setup_fn(tray3)
+        assert app3._tray_ready.is_set()
+        assert app3._want_show.is_set()

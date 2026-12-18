@@ -21,6 +21,7 @@
   - `wrist_battery_display`（保留中の手首表示フラグ。公式 API 未確認のため既定無効）
   - `fw_auto_check`, `fw_check_interval_hours`, `fw_registry_path`（FW 定期確認設定・ローカルレジストリパス）
   - `auto_start`（保存時の設定。EXE起動時はセットアップと共通の HKCU Run の FTBatteryBridge 登録を優先）
+  - `auto_start_minimized`（自動起動時の最小化・タスクトレイのみ起動設定。EXE起動時は HKCU Run の `--minimized` 登録も参照）
   - `local_http_enabled`（互換ローカル HTTP 機能の有効設定）
 - `%APPDATA%\FTBatteryBridge\state.json`: 残量取得に成功した LAN 内 IP（検証済み最終 IP）と確認日時。この PC のローカルのみで、外部送信・同期しません
 - Baballonia の `LocalSettings.json` を最大 1 MiB までローカルで解析し、使用するのは `LastOpenedFaceCamera` キーの値だけです。設定全文・認証情報を保存しません
@@ -59,6 +60,7 @@
   - `wrist_battery_display` (held wrist-display flag; disabled by default because no official API exists)
   - `fw_auto_check`, `fw_check_interval_hours`, `fw_registry_path` (periodic FW check settings and local registry path)
   - `auto_start` (saved preference. The EXE reads the shared FTBatteryBridge entry in HKCU Run at startup)
+  - `auto_start_minimized` (start minimized to system tray on auto-start; the EXE also reads `--minimized` from the HKCU Run entry at startup)
   - `local_http_enabled` (optional local HTTP compatibility server toggle)
 - `%APPDATA%\FTBatteryBridge\state.json`: stores the last LAN IPv4 that succeeded in reading battery state (verified last IP) and verification timestamp locally on this PC only; never sent or synced externally
 - Baballonia's `LocalSettings.json` is parsed locally up to 1 MiB, reading only `LastOpenedFaceCamera`; full settings and credentials are never stored
