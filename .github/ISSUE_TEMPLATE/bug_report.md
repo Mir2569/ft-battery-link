@@ -17,7 +17,7 @@ labels: bug
 ## 環境 / Environment
 
 - Windows のバージョン / Windows version:
-- 配布 ZIP のバージョン・SHA256（`SHA256SUMS.txt` の先頭8文字可）またはソースのコミットハッシュ / Release ZIP version or SHA256 (first 8 chars of `SHA256SUMS.txt`) or source commit hash:
+- 配布形式（セットアップ / ZIP）とバージョン・SHA256（任意、該当行の先頭8文字可）またはソースのコミットハッシュ / Edition (Setup / ZIP) and version or optional SHA256 (first 8 characters of matching line) or source commit hash:
 - XSOverlay のバージョン（既知の場合） / XSOverlay version (if known):
 
 ## 診断 / Diagnostics

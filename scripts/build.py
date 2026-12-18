@@ -1,10 +1,14 @@
-"""ビルド: Windows EXE（Python不要・onefile）→ ZIP → SHA256。
+"""ビルド: Windows EXE → ポータブルZIP・セットアップ → SHA256。
 
 成果物は dist/ にローカル検証用として生成する。GitHub Releases 公開は行わない。
 """
 from __future__ import annotations
 
+import argparse
+import ast
 import hashlib
+import shutil
+import tempfile
 from importlib.metadata import distribution
 import subprocess
 import sys
@@ -15,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 
 
-def build() -> tuple[Path, str]:
+def build_portable() -> Path:
     DIST.mkdir(exist_ok=True)
     subprocess.run(
         [
@@ -32,7 +36,7 @@ def build() -> tuple[Path, str]:
     exe = DIST / "ft-battery-bridge.exe"
     if not exe.exists():
         raise SystemExit("EXEが生成されませんでした")
-    zip_path = DIST / "ft-battery-bridge.zip"
+    zip_path = DIST / "FT-Battery-Bridge-Portable.zip"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(exe, arcname=exe.name)
         for name in ("LICENSE", "docs/third_party_licenses.md"):
@@ -53,14 +57,48 @@ def build() -> tuple[Path, str]:
             raise RuntimeError("トレイ用ソースが不足しています")
         for p in sources:
             z.write(tray.locate_file(p), f"lib/{p.as_posix()}")
-    sha256 = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-    (DIST / "SHA256SUMS.txt").write_text(
-        f"{sha256}  ft-battery-bridge.zip\n", encoding="ascii"
-    )
-    return zip_path, sha256
+    return zip_path
+
+
+def build_setup(portable: Path, compiler: str) -> Path:
+    # アプリを起動せずに版を取得し、今回のZIPの内容だけを同梱する
+    module = ast.parse((ROOT / "src/ft_battery_bridge/__init__.py").read_text(encoding="utf-8"))
+    version = next(ast.literal_eval(node.value) for node in module.body
+                   if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)
+                   and node.targets[0].id == "__version__")
+    with tempfile.TemporaryDirectory(dir=DIST) as temp:
+        payload = Path(temp) / "payload"
+        with zipfile.ZipFile(portable) as archive:
+            archive.extractall(payload)
+        # 表示用の案内に配布物と同一のMITライセンス原文を付ける
+        license_text = (payload / "LICENSE").read_text(encoding="utf-8")
+        for lang in ("ja", "en"):
+            notice = (ROOT / f"scripts/notice.{lang}.txt").read_text(encoding="utf-8")
+            (payload.parent / f"license.{lang}.txt").write_text(
+                notice.rstrip() + "\n\n" + license_text, encoding="utf-8-sig"
+            )
+        subprocess.run([compiler, f"/DAppVersion={version}", f"/DPayload={payload}",
+                        f"/O{temp}", str(ROOT / "scripts/setup.iss")], check=True)
+        setup = DIST / "FT-Battery-Bridge-Setup.exe"
+        (Path(temp) / setup.name).replace(setup)
+    return setup
+
+
+def write_checksums(files: list[Path]) -> None:
+    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files]
+    (DIST / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii")
 
 
 if __name__ == "__main__":
-    zip_path, sha = build()
-    print(f"built: {zip_path}")
-    print(f"sha256: {sha}")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--portable-only", action="store_true")
+    args = parser.parse_args()
+    compiler = shutil.which("ISCC.exe")
+    if not args.portable_only and not compiler:
+        parser.error("Inno Setup 6 の ISCC.exe を PATH に追加してください（ZIPのみは --portable-only）")
+    files = [build_portable()]
+    if not args.portable_only:
+        files.append(build_setup(files[0], compiler))
+    write_checksums(files)
+    for path in files:
+        print(f"built: {path}")
