@@ -72,6 +72,7 @@ class Settings:
     fw_auto_check: bool = False  # 任意の24時間ごと確認（既定OFF）
     fw_check_interval_hours: int = 24
     auto_start: bool = False  # 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU実行）
+    auto_start_minimized: bool = False  # 自動起動時に最小化状態（タスクトレイのみ）で起動
     local_http_enabled: bool = False  # 互換ローカルHTTP提供（127.0.0.1:42137・既定OFF）
     fw_registry_path: str = ""  # 空なら同梱レジストリを使用
     theme: str = "system"  # "system" | "dark" | "light"
@@ -96,6 +97,7 @@ class Settings:
             "wrist_battery_display",
             "fw_auto_check",
             "auto_start",
+            "auto_start_minimized",
             "local_http_enabled",
         ):
             if not isinstance(s[key], bool):

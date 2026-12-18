@@ -55,7 +55,8 @@ Name: "{userprograms}\FT Battery Bridge"; Filename: "{app}\{#AppExe}"; Check: Ad
 Name: "{userdesktop}\FT Battery Bridge"; Filename: "{app}\{#AppExe}"; Check: AddDesktop
 
 [Registry]
-Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryBridge"; ValueData: """{app}\{#AppExe}"""; Check: StartAtLogin
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryBridge"; ValueData: """{app}\{#AppExe}"""; Check: StartAtLoginNormal
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryBridge"; ValueData: """{app}\{#AppExe}"" --minimized"; Check: StartAtLoginMinimized
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "FTBatteryBridge"; Flags: deletevalue; Check: RemoveStartup
 
 [Run]
@@ -66,12 +67,21 @@ var
   OptionsPage: TInputOptionWizardPage;
   LastOptionsDir: String;
 
+function RegisteredMinimizedForDir(Dir: String): Boolean;
+var
+  Command: String;
+begin
+  Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryBridge', Command) and
+    (CompareText(Command, '"' + AddBackslash(Dir) + '{#AppExe}" --minimized') = 0);
+end;
+
 function RegisteredForDir(Dir: String): Boolean;
 var
   Command: String;
 begin
   Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryBridge', Command) and
-    (CompareText(Command, '"' + AddBackslash(Dir) + '{#AppExe}"') = 0);
+    ((CompareText(Command, '"' + AddBackslash(Dir) + '{#AppExe}"') = 0) or
+     RegisteredMinimizedForDir(Dir));
 end;
 
 procedure InitializeWizard;
@@ -132,6 +142,16 @@ begin
     Result := RegisteredForDir(WizardDirValue)
   else
     Result := OptionsPage.Values[2];
+end;
+
+function StartAtLoginMinimized: Boolean;
+begin
+  Result := StartAtLogin and RegisteredMinimizedForDir(WizardDirValue);
+end;
+
+function StartAtLoginNormal: Boolean;
+begin
+  Result := StartAtLogin and not StartAtLoginMinimized;
 end;
 
 function OptionLine(Key: String; Enabled: Boolean): String;

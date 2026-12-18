@@ -21,8 +21,10 @@ def test_auto_start_on_launch(monkeypatch, frozen, preview, saved, registered, e
     monkeypatch.setattr(sys, "frozen", frozen, raising=False)
     monkeypatch.setattr(sys, "argv", ["bridge", "--preview"] if preview else ["bridge"])
     read = MagicMock(return_value=registered)
+    read_min = MagicMock(return_value=False)
     load = MagicMock(return_value=entry.Settings(auto_start=saved, use_baballonia_detection=False))
     monkeypatch.setattr(entry, "registered_here", read)
+    monkeypatch.setattr(entry, "registered_minimized", read_min)
     monkeypatch.setattr(entry, "load_settings", load)
     for name in ("App", "XSOverlayClient", "LocalBatteryServer", "BatteryMonitor"):
         monkeypatch.setattr(entry, name, MagicMock())
@@ -33,6 +35,25 @@ def test_auto_start_on_launch(monkeypatch, frozen, preview, saved, registered, e
     assert load.call_count == int(not preview)
 
 
+def test_auto_start_minimized_synced_on_launch(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", ["bridge"])
+    monkeypatch.setattr(entry, "registered_here", lambda: True)
+    monkeypatch.setattr(entry, "registered_minimized", lambda: True)
+    monkeypatch.setattr(
+        entry,
+        "load_settings",
+        lambda: entry.Settings(auto_start=False, auto_start_minimized=False, use_baballonia_detection=False),
+    )
+    for name in ("App", "XSOverlayClient", "LocalBatteryServer", "BatteryMonitor"):
+        monkeypatch.setattr(entry, name, MagicMock())
+
+    assert entry._run() == 0
+    passed_settings = entry.App.call_args.args[0]
+    assert passed_settings.auto_start is True
+    assert passed_settings.auto_start_minimized is True
+
+
 def test_registration_follows_only_current_exe(monkeypatch):
     registry = MagicMock()
     monkeypatch.setitem(sys.modules, "winreg", registry)
@@ -41,20 +62,29 @@ def test_registration_follows_only_current_exe(monkeypatch):
     monkeypatch.setattr(sys, "executable", "X:/テスト App/Bridge.exe")
     registry.QueryValueEx.return_value = (r'"x:\テスト App\bridge.exe"', registry.REG_SZ)
     assert auto_start.registered_here()
+    assert not auto_start.registered_minimized()
     monkeypatch.setattr(sys, "executable", "X:/Moved/Bridge.exe")
     assert not auto_start.registered_here()
+    assert not auto_start.registered_minimized()
     assert auto_start.disable()
     registry.DeleteValue.assert_not_called()
     assert auto_start.enable()
     registry.QueryValueEx.return_value = (registry.SetValueEx.call_args.args[-1], registry.REG_SZ)
     assert auto_start.registered_here()
+    assert not auto_start.registered_minimized()
+    assert auto_start.enable(minimized=True)
+    registry.QueryValueEx.return_value = (registry.SetValueEx.call_args.args[-1], registry.REG_SZ)
+    assert auto_start.registered_here()
+    assert auto_start.registered_minimized()
     assert auto_start.disable()
     registry.DeleteValue.assert_called_once()
     registry.QueryValueEx.side_effect = FileNotFoundError
     assert not auto_start.registered_here()
+    assert not auto_start.registered_minimized()
     assert auto_start.disable()
     registry.QueryValueEx.side_effect = PermissionError
     assert not auto_start.registered_here()
+    assert not auto_start.registered_minimized()
     assert not auto_start.disable()
 
 
