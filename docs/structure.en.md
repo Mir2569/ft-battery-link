@@ -4,7 +4,8 @@
 
 ## Project layout
 
-- `src/ft_battery_bridge/config.py`: settings save/load (`%APPDATA%\FTBatteryBridge`; no secrets)
+- `src/ft_battery_link/config.py`: settings save/load (`%APPDATA%\FTBatteryLink`; no secrets)
+- `migration.py` validates legacy data on normal launch and imports missing files only.
 - `discovery.py`: extracts only the host from Baballonia's `LocalSettings.json` (`LastOpenedFaceCamera`)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
 - `state.py`: verified last IP remembered locally only (`state.json`; never sent externally)

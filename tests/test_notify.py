@@ -1,6 +1,6 @@
 import pytest
 
-from ft_battery_bridge.notify import ThresholdNotifier
+from ft_battery_link.notify import ThresholdNotifier
 
 
 def test_each_stage_once_and_reenable():

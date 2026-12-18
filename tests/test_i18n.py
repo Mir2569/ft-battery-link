@@ -1,4 +1,4 @@
-from ft_battery_bridge.i18n import STRINGS, t
+from ft_battery_link.i18n import STRINGS, t
 
 
 def test_ja_en_key_parity():

@@ -1,10 +1,10 @@
-from ft_battery_bridge.config import Settings, load_settings
-from ft_battery_bridge.engine import BatteryMonitor, STATE_FAILED, STATE_OK
-from ft_battery_bridge.fetch import DEVICE_MARKER
-from ft_battery_bridge.fw import STATE_CANNOT_VERIFY, check_firmware
-from ft_battery_bridge.notify import ThresholdNotifier
-from ft_battery_bridge.soc import PREFIX_BYTES, extract
-from ft_battery_bridge.state import load_verified_ip
+from ft_battery_link.config import Settings, load_settings
+from ft_battery_link.engine import BatteryMonitor, STATE_FAILED, STATE_OK
+from ft_battery_link.fetch import DEVICE_MARKER
+from ft_battery_link.fw import STATE_CANNOT_VERIFY, check_firmware
+from ft_battery_link.notify import ThresholdNotifier
+from ft_battery_link.soc import PREFIX_BYTES, extract
+from ft_battery_link.state import load_verified_ip
 
 
 def test_save_error_does_not_stop_sampling_or_notifications():

@@ -1,6 +1,6 @@
 """設定の保存・読み出し（秘密を含めない）。
 
-保存先: Windows の %APPDATA%/FTBatteryBridge/settings.json
+保存先: Windows の %APPDATA%/FTBatteryLink/settings.json
 個人のIP・パスはコードとリポジトリに固定しない。ユーザーのローカル設定のみ。
 
 型検証は厳格に行う（bool は int のサブクラスだが int 扱いとして拒否する）。
@@ -14,14 +14,14 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
-APP_DIR_NAME = "FTBatteryBridge"
+APP_DIR_NAME = "FTBatteryLink"
 
 # Baballonia 設定ファイル（LocalSettings.json）の位置。空なら既定位置
 # （%APPDATA%/ProjectBabble/ApplicationData/LocalSettings.json）を使う。
 # 架空の /face HTTP エンドポイント要求は廃止済み。
 
 # XSOverlay 公式 WebSocket（2026-12-17 確認: overview ページ）
-DEFAULT_XSOVERLAY_WS_URL = "ws://localhost:42070/?client=FTBatteryBridge"
+DEFAULT_XSOVERLAY_WS_URL = "ws://localhost:42070/?client=FTBatteryLink"
 
 # 手首の電池一覧へのカスタム追加は公式APIで確認できていないため既定無効（保留）
 WRIST_BATTERY_API_AVAILABLE = False
@@ -141,6 +141,11 @@ def settings_path() -> Path:
     return Path(base) / APP_DIR_NAME / "settings.json"
 
 
+def parse_settings(data: dict) -> Settings:
+    known = {k: v for k, v in data.items() if k in Settings.__dataclass_fields__}
+    return Settings(**known).validated()
+
+
 def load_settings(path: Path | None = None) -> Settings:
     path = path or settings_path()
     if not path.exists():
@@ -151,9 +156,8 @@ def load_settings(path: Path | None = None) -> Settings:
         return Settings()
     if not isinstance(data, dict):
         return Settings()
-    known = {k: v for k, v in data.items() if k in Settings().__dict__}
     try:
-        return Settings(**known).validated()
+        return parse_settings(data)
     except (TypeError, ValueError):
         # 想定外の型で構築不能な場合も既定値へフォールバック（クラッシュしない）
         return Settings()

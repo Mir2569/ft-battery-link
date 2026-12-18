@@ -3,8 +3,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from ft_battery_bridge.fw import STATE_CANNOT_VERIFY, STATE_VERIFIED, check_firmware, load_registry
-from ft_battery_bridge.i18n import STRINGS
+from ft_battery_link.fw import STATE_CANNOT_VERIFY, STATE_VERIFIED, check_firmware, load_registry
+from ft_battery_link.i18n import STRINGS
 
 
 def write_registry(tmp_path, entries, schema=1):

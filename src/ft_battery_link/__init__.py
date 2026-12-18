@@ -1,4 +1,4 @@
-"""FT Battery Bridge（仮称。正式名称は保留）。
+"""FT Battery Link。
 
 NareFace 機器のルートページ先頭のみから電池残量（window.__SOC）と
 ファームウェア版（window.__VER）を読み、XSOverlay の公式 WebSocket API
