@@ -36,6 +36,12 @@ en.RemoveData=Delete settings and the remembered device address? Portable copies
 ja.RemoveData=設定と記憶した機器のアドレスも削除しますか？ ポータブル版でも同じデータを使用します。
 en.RemoveError=Some user data could not be removed.
 ja.RemoveError=一部のユーザーデータを削除できませんでした。
+en.StartupRemoveError=Could not remove the FT Battery Bridge auto-start entry.
+ja.StartupRemoveError=FT Battery Bridge の自動起動登録を解除できませんでした。
+en.OptionOn=On
+ja.OptionOn=オン
+en.OptionOff=Off
+ja.OptionOff=オフ
 
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
@@ -128,6 +134,25 @@ begin
     Result := OptionsPage.Values[2];
 end;
 
+function OptionLine(Key: String; Enabled: Boolean): String;
+begin
+  Result := CustomMessage(Key) + ' - ';
+  if Enabled then
+    Result := Result + CustomMessage('OptionOn')
+  else
+    Result := Result + CustomMessage('OptionOff');
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo,
+  MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  { 標準の保存先表示に、独自ページでの選択を追加する }
+  Result := MemoDirInfo + NewLine + NewLine + CustomMessage('Options') +
+    NewLine + Space + OptionLine('StartMenu', AddMenu) +
+    NewLine + Space + OptionLine('Desktop', AddDesktop) +
+    NewLine + Space + OptionLine('Startup', StartAtLogin);
+end;
+
 function RemoveStartup: Boolean;
 begin
   Result := not StartAtLogin and RegisteredForDir(WizardDirValue);
@@ -147,11 +172,12 @@ begin
   { 別の場所に登録されたポータブル版には触れない }
   if RegisteredForDir(ExpandConstant('{app}')) then
     if not RegDeleteValue(HKCU, '{#RunKey}', 'FTBatteryBridge') then
-      SuppressibleMsgBox(CustomMessage('RemoveError'), mbError, MB_OK, IDOK);
+      SuppressibleMsgBox(CustomMessage('StartupRemoveError'), mbError, MB_OK, IDOK);
   if UninstallSilent then Exit;
+  DataDir := ExpandConstant('{userappdata}\FTBatteryBridge');
+  if not (FileExists(DataDir + '\settings.json') or FileExists(DataDir + '\state.json')) then Exit;
   if MsgBox(CustomMessage('RemoveData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
   begin
-    DataDir := ExpandConstant('{userappdata}\FTBatteryBridge');
     RemoveDataFile(DataDir + '\settings.json');
     RemoveDataFile(DataDir + '\state.json');
     RemoveDir(DataDir);

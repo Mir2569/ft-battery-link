@@ -59,7 +59,16 @@ jobs:
                   break
                 }
               }
-              if (!$ready) { throw "Installer failed to reach license page ($lang)" }
+              if (!$ready) {
+                if (Test-Path $log) {
+                  foreach ($line in Get-Content -LiteralPath $log -Encoding UTF8 -Tail 20) {
+                    $safe = $line -replace [regex]::Escape($env:GITHUB_WORKSPACE), '<workspace>'
+                    $safe = $safe -replace [regex]::Escape($env:USERPROFILE), '<profile>'
+                    Write-Host "Setup: $safe"
+                  }
+                }
+                throw "Installer failed to reach license page ($lang)"
+              }
             } finally {
               if (!$setup.HasExited) { $setup.Kill($true) }
             }

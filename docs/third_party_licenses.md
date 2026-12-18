@@ -27,6 +27,8 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 
 ## ビルドツール
 
+- Inno Setup 6（Jordan Russell / Martijn Laan）: [Inno Setup License](https://jrsoftware.org/files/is/license.txt)（[6.4.3 の原文](https://github.com/jrsoftware/issrc/blob/is-6_4_3/license.txt)）。コンパイラーはビルド時のみ使用し、セットアップ版にインストール・アンインストール用コードが含まれます。バイナリにある著作権表示とウェブサイトのアドレスを保持します。
+  - Inno Setup 6 builds the installer. The setup edition includes the installation and removal code with its copyright notices and website addresses intact. The portable ZIP does not include the Inno Setup runtime.
 - PyInstaller（`6.22.3`）: `GPLv2-or-later with a special exception`。ビルドツール本体はビルド時のみ使用するが、生成 EXE には PyInstaller のブートローダーが含まれ、両版の `licenses/pyinstaller/` にライセンス本文を収録する。例外条項により、PyInstaller で作成したアプリ本体（MIT）は GPL の対象外として配布可能（原文は `docs/investigation.md` に引用。確認日 2026-12-18）
 - pyinstaller-hooks-contrib / altgraph / pefile / pywin32-ctypes: ビルド時のみ。各パッケージ同梱ライセンスに従う
 - pytest / Pygments / pluggy 等: 開発時のみ

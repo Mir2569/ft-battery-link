@@ -4,9 +4,33 @@ import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from ft_battery_bridge import auto_start
+import pytest
+
+from ft_battery_bridge import __main__ as entry, auto_start
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("frozen, preview, saved, registered, expected", [
+    (True, False, False, True, True),
+    (True, False, True, False, False),
+    (False, False, True, False, True),
+    (True, True, True, True, False),
+])
+def test_auto_start_on_launch(monkeypatch, frozen, preview, saved, registered, expected):
+    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
+    monkeypatch.setattr(sys, "argv", ["bridge", "--preview"] if preview else ["bridge"])
+    read = MagicMock(return_value=registered)
+    load = MagicMock(return_value=entry.Settings(auto_start=saved, use_baballonia_detection=False))
+    monkeypatch.setattr(entry, "registered_here", read)
+    monkeypatch.setattr(entry, "load_settings", load)
+    for name in ("App", "XSOverlayClient", "LocalBatteryServer", "BatteryMonitor"):
+        monkeypatch.setattr(entry, name, MagicMock())
+
+    assert entry._run() == 0
+    assert entry.App.call_args.args[0].auto_start is expected
+    assert read.call_count == int(frozen and not preview)
+    assert load.call_count == int(not preview)
 
 
 def test_registration_follows_only_current_exe(monkeypatch):

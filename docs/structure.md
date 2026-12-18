@@ -21,7 +21,7 @@
 - `assets/`: 自作アプリアイコン（`app_icon.ico` / `app_icon.png`）
 - `i18n.py`: 日英文字列表（公開文書にローカル情報を含めない）
 - `single_instance.py`: 多重起動防止（Windows named mutex）
-- `auto_start.py` は起動時に HKCU Run の登録先を確認し、設定保存時に自動起動の登録・解除を行います。
+- `auto_start.py`: 起動時に HKCU Run の登録先を確認し、設定保存時に自動起動を登録・解除
 - `patch_guard.py`: バックアップ・ハッシュ照合復元・未知版停止の基盤（パッチ適用自体は保留。現環境に適用しない）
 
 ## 開発・ビルド
