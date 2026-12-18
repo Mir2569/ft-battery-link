@@ -1,3 +1,4 @@
+import gc
 from pathlib import Path
 import sys
 import tkinter as tk
@@ -96,6 +97,51 @@ def test_detect_and_resolve_system_theme(monkeypatch):
     assert gui.detect_system_theme() == "dark"
 
 
+def test_battery_gauge_high_dpi_no_overlap():
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        root.withdraw()
+        for scale_factor in (1.0, 1.5, 2.0):
+            root.tk.call("tk", "scaling", scale_factor * (96.0 / 72.0))
+            gauge = gui.BatteryGauge(root, width=320)
+            gauge.pack()
+            gauge.set_reading(82, STATE_OK, (20, 10, 5))
+            root.update_idletasks()
+            root.update()
+
+            canvas_h = int(float(gauge.cget("height")))
+            markers = gauge.find_withtag("threshold_marker")
+            labels = gauge.find_withtag("scale_label")
+            assert len(markers) == 3
+            assert len(labels) >= 2
+
+            marker_boxes = [gauge.bbox(item) for item in markers]
+            label_boxes = sorted((gauge.bbox(item) for item in labels), key=lambda b: b[0])
+            assert all(b is not None for b in marker_boxes + label_boxes)
+
+            max_marker_y1 = max(b[3] for b in marker_boxes)
+            min_label_y0 = min(b[1] for b in label_boxes)
+            max_label_y1 = max(b[3] for b in label_boxes)
+            # 三角行と文字行が重ならず、すべての文字が Canvas 高さに収まること
+            assert max_marker_y1 < min_label_y0
+            assert max_label_y1 <= canvas_h
+
+            # 横方向のラベル同士も重ならないこと
+            for prev_box, next_box in zip(label_boxes, label_boxes[1:]):
+                assert prev_box[2] < next_box[0]
+            gauge.destroy()
+    finally:
+        try:
+            root.destroy()
+        except tk.TclError:
+            pass
+        gc.collect()
+
+
 def test_real_gui_tabs_themes_language_and_preview():
     monitor = MagicMock()
     monitor.notifier = MagicMock()
@@ -185,10 +231,14 @@ def test_real_gui_tabs_themes_language_and_preview():
         app.progress.set_reading(15, STATE_FAILED, (20, 10, 5))
         assert app.progress["value"] == 15
 
-        # 言語切替の確認（タブ名・テーマボタンも含む）
+        # 言語切替の確認（タブ名・テーマボタン・残量数値維持も含む）
+        app._ui_tick()
+        assert app.battery_label.cget("text") == "15%"
         app.toggle_language()
         assert app.settings.language == "en"
         assert app.root.title() == t("en", "app_title")
+        assert app.battery_label.cget("text") == "15%"
+        assert app._hero_name_label.cget("text") == t("en", "device_short_name")
         assert app._tab_buttons[0].cget("text") == t("en", "tab_overview")
         assert app._tab_buttons[1].cget("text") == t("en", "tab_settings")
         assert app._theme_buttons["system"].cget("text") == t("en", "theme_system")
@@ -200,8 +250,66 @@ def test_real_gui_tabs_themes_language_and_preview():
             widget.config(state="disabled")
             assert widget.cget("state") == "disabled"
     finally:
-        app._stop.set()
-        try:
-            app.root.destroy()
-        except tk.TclError:
-            pass
+        app.destroy()
+        gc.collect()
+
+
+def test_gui_restricted_work_area_scroll_and_save_error_visible(monkeypatch):
+    def fake_work_area(root):
+        scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
+        return int(round(760 * scale)), int(round(580 * scale))
+
+    monkeypatch.setattr(gui, "_work_area_size", fake_work_area)
+    monitor = MagicMock()
+    monitor.notifier = MagicMock()
+    monitor.settings_notifier = MagicMock()
+    monitor.clock_now.return_value = 100.0
+    monitor.tick.return_value = BatterySnapshot(soc=64, version="1.0.4c", last_success=100.0, state=STATE_OK)
+    ws = MagicMock(connected=False)
+    settings = config.Settings(language="ja", thresholds=[20, 10, 5], theme="dark")
+
+    try:
+        app = gui.App(settings, monitor, ws, local_http=None)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        app.root.deiconify()
+        app.root.update_idletasks()
+        app.root.update()
+        max_w, max_h = fake_work_area(app.root)
+        win_w = app.root.winfo_width()
+        win_h = app.root.winfo_height()
+        assert win_w <= max_w and win_h <= max_h
+
+        # タブ切替してもウィンドウサイズが変化しないこと
+        app.select_tab(1)
+        app.root.update_idletasks()
+        app.root.update()
+        assert (app.root.winfo_width(), app.root.winfo_height()) == (win_w, win_h)
+
+        # 内容が収まらない狭い高さではスクロールバーが有効になること
+        app._sync_scrollregion()
+        app.root.update_idletasks()
+        app.root.update()
+        assert app._can_scroll is True
+        assert app._scrollbar.winfo_manager() == "pack"
+        assert app._scrollbar.winfo_ismapped()
+
+        # 不正な閾値入力で保存エラーを出しても、保存ボタンとエラー行の両方が画面内に見えていること
+        app.threshold_var.set("bad")
+        app.save()
+        app.root.update_idletasks()
+        app.root.update()
+        assert app.status_line.cget("text") == t("ja", "save_error")
+
+        root_y = app.root.winfo_rooty()
+        win_h = app.root.winfo_height()
+        for widget in (app.save_btn, app.status_line):
+            assert widget.winfo_ismapped()
+            rel_y0 = widget.winfo_rooty() - root_y
+            rel_y1 = rel_y0 + widget.winfo_height()
+            assert 0 <= rel_y0 and rel_y1 <= win_h
+    finally:
+        app.destroy()
+        gc.collect()
