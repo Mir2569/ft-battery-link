@@ -10,7 +10,6 @@ import pytest
 
 from ft_battery_link import config, gui, icons
 from ft_battery_link.engine import BatterySnapshot, STATE_FAILED, STATE_OK
-from ft_battery_link.fw import FwResult, STATE_CANNOT_VERIFY
 from ft_battery_link.i18n import t
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -194,6 +193,10 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
         assert app._window_icon_applied or app._window_icon_photo is not None
         assert app.root.title() == t("ja", "app_title")
 
+        for lang in ("en", "ja"):
+            app.toggle_language()
+            assert app.fw_current.cget("text") == t(lang, "fw_current") + ": -"
+
         # 開いている方のタブ見出しが閉じている方より大きく強調され、ウィンドウサイズが変わらないこと
         app.root.update()
         base_size = (app.root.winfo_width(), app.root.winfo_height())
@@ -267,8 +270,6 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
         app.toggle_language()
         assert app.settings.language == "en"
         assert app.fw_current.cget("text") == t("en", "fw_current") + ": 1.0.4c"
-        assert app.fw_latest.cget("text") == t("en", "fw_latest") + ": -"
-        assert app.fw_verified.cget("text") == t("en", "fw_verified_at") + ": -"
         assert app.root.title() == t("en", "app_title")
         assert app.battery_label.cget("text") == "15%"
         assert app._soc_sub_label.cget("text") == t("en", "battery_retained")
@@ -311,25 +312,20 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
         app.toggle_language()
         assert app.auto_start_minimized_cb.cget("text") == t("en", "auto_start_minimized")
 
-        # FW確認不可の理由が現在言語で表示され、言語切替で英語・日本語に追従すること
-        fw_res = FwResult(
-            STATE_CANNOT_VERIFY,
-            "1.0.4c",
-            reason="該当機器の登録なし",
-            reason_code="fw_reason_no_entry",
-        )
-        app._apply_fw_result(fw_res)
-        assert app.fw_latest.cget("text") == (
-            f"{t('en', 'fw_cannot_verify')} ({t('en', 'fw_reason_no_entry')})"
-        )
-        app.toggle_language()  # en -> ja
-        assert app.fw_latest.cget("text") == (
-            f"{t('ja', 'fw_cannot_verify')} ({t('ja', 'fw_reason_no_entry')})"
-        )
-        app.toggle_language()  # ja -> en
-        assert app.fw_latest.cget("text") == (
-            f"{t('en', 'fw_cannot_verify')} ({t('en', 'fw_reason_no_entry')})"
-        )
+        launched = []
+        monkeypatch.setattr(gui.webbrowser, "open", lambda url: launched.append(url) or True)
+        for lang in ("ja", "en"):
+            app.toggle_language()
+            assert app.fw_hint.cget("text") == t(lang, "fw_hint")
+            assert app.discord_btn.cget("text") == t(lang, "button_discord")
+            assert app.guide_btn.cget("text") == t(lang, "button_fw_guide")
+        assert launched == []
+        app.discord_btn.invoke()
+        app.guide_btn.invoke()
+        assert launched == [
+            "https://discord.gg/yKf9C8JRHh",
+            "https://angry-omelet-2c9.notion.site/3fb0cdbfcda680a7bbe3ecabc8a1f2ea",
+        ]
     finally:
         app.destroy()
         gc.collect()
@@ -582,7 +578,7 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
         app._ui_tick()
         assert app._ui_tick_id is not None
 
-        # 4. 言語切替で status_line、トレイメニュー(callable)、未取得時の動的ラベルが即時更新される
+        # 3. 言語切替で status_line、トレイメニュー(callable)、未取得時の動的ラベルが即時更新される
         app._status_key = "settings_saved"
         app.status_line.config(text=t("ja", "settings_saved"))
         with app._snap_lock:
@@ -605,7 +601,7 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
             assert menu.items[1].text == t("ja", "tray_quit")
             app._tray = None
 
-        # 5. _apply_windows_titlebar_theme は ArgumentError を握りつぶしクラッシュしない
+        # 4. _apply_windows_titlebar_theme は ArgumentError を握りつぶしクラッシュしない
         bad_root = MagicMock()
         bad_root.winfo_id.return_value = 1 << 40
         fake_dwm = MagicMock()
@@ -613,7 +609,7 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
         monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_k: fake_dwm)
         gui._apply_windows_titlebar_theme(bad_root, "dark")
 
-        # 6. Local HTTP 競合時は status_line が local_http_conflict (warn) になる
+        # 5. Local HTTP 競合時は status_line が local_http_conflict (warn) になる
         conflict_http = MagicMock()
         conflict_http.start.return_value = False
         conflict_http.status.return_value = HTTP_CONFLICT
@@ -632,7 +628,7 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
 
 
 
-def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(monkeypatch):
+def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatch):
     import queue
     import threading
 
@@ -646,9 +642,6 @@ def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(
     app.local_http = None
     app._snap_lock = threading.Lock()
     app._notifier_lock = threading.Lock()
-    app._fw_lock = threading.Lock()
-    app._fw_pending = set()
-    app._fw_notified = None
     app._snapshot = None
     app._commands = queue.Queue()
     app._ui_events = queue.Queue()
@@ -657,8 +650,7 @@ def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(
     app._tray = None
     app._target_pending = False
     app._last_display = 0.0
-    app._last_fw_result = None
-    for attr in ("conn_btn", "save_btn", "status_line", "fw_current", "fw_latest", "fw_verified"):
+    for attr in ("conn_btn", "save_btn", "status_line", "fw_current"):
         setattr(app, attr, MagicMock())
 
     # 1. _on_ws_status: False で pause、True で resume
@@ -703,27 +695,17 @@ def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(
     app.conn_btn.config.assert_called_with(state=tk.NORMAL)
     app.save_btn.config.assert_called_with(state=tk.NORMAL)
 
-    # 3. _fw_check_worker: newer=True で通知し、同一版の再チェックでは重複送信しない
     app.ws.send_notification.reset_mock()
     app.ws.send_notification.side_effect = None
     app.ws.send_notification.return_value = True
-    fw_res = MagicMock(state=gui.STATE_VERIFIED, newer=True, latest="2.0.0", verified_at="2026-12-18")
-    monkeypatch.setattr(gui, "check_firmware", lambda *a, **k: fw_res)
-    app._ui_events = queue.Queue()
-    app._fw_check_worker("1.0.4c", "ja")
-    app._ui_events.get(timeout=2)()
-    app._fw_check_worker("1.0.4c", "ja")
-    app._ui_events.get(timeout=2)()
-    app.ws.send_notification.assert_called_once()
-
-    # 4. test_notification: 描画時点の言語で status_line を更新する
+    # 3. test_notification: 描画時点の言語で status_line を更新する
     app._ui_events = queue.Queue()
     app.test_notification()
     app.settings.language = "en"
     app._ui_events.get(timeout=2)()
     app.status_line.config.assert_called_with(text=t("en", "xsoverlay_running"))
 
-    # 5. open_settings: LAN IP は http://ip:port/ を開き、_target_pending や失敗時は拒否/警告
+    # 4. open_settings: LAN IP は http://ip:port/ を開き、_target_pending や失敗時は拒否/警告
     launched: list[str] = []
     monkeypatch.setattr(gui.webbrowser, "open", lambda url: launched.append(url) or True)
     app._snapshot = BatterySnapshot(soc=50, version="1.0.4c", last_success=1.0, state=STATE_OK, verified_ip="192.168.0.7")
@@ -740,7 +722,7 @@ def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(
     app.open_settings()
     assert app._status_key == "settings_no_verified"
 
-    # 6. save(): host_error と write_error 分岐
+    # 5. save(): host_error と write_error 分岐
     app.threshold_var = MagicMock()
     app.threshold_var.get.return_value = "20, 10, 5"
     app.host_var = MagicMock()
@@ -751,15 +733,13 @@ def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(
     app.host_var.get.return_value = "192.168.0.7"
     app.auto_start_var = MagicMock()
     app.auto_start_var.get.return_value = False
-    app.fw_auto_var = MagicMock()
-    app.fw_auto_var.get.return_value = False
     app.local_http_var = MagicMock()
     app.local_http_var.get.return_value = False
     monkeypatch.setattr(gui, "save_settings", MagicMock(side_effect=OSError("disk full")))
     app.save()
     assert app._status_key == "write_error"
 
-    # 7. _hide_to_tray(): _tray_ready 未完了時はリトライし、トレイ不可時は root.quit()
+    # 6. _hide_to_tray(): _tray_ready 未完了時はリトライし、トレイ不可時は root.quit()
     app._tray = MagicMock(visible=False)
     app._tray_ready.clear()
     app._hide_to_tray()

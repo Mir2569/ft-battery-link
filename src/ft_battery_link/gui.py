@@ -16,8 +16,6 @@ import threading
 import time
 import webbrowser
 from dataclasses import asdict
-from datetime import datetime
-from pathlib import Path
 from typing import Sequence
 
 import tkinter as tk
@@ -36,7 +34,6 @@ from .engine import (
     STATE_OK,
     STATE_UNSET,
 )
-from .fw import STATE_VERIFIED, check_firmware
 from .i18n import t
 from .icons import asset_path, render_tray_icon
 from .local_http import (
@@ -52,7 +49,8 @@ from .soc import validate_soc
 from .state import is_lan_ip_literal
 from .xsoverlay import XSOverlayClient
 
-REGISTRY_DEFAULT = Path(__file__).parent / "data" / "fw_registry.json"
+DISCORD_URL = "https://discord.gg/yKf9C8JRHh"
+FW_GUIDE_URL = "https://angry-omelet-2c9.notion.site/3fb0cdbfcda680a7bbe3ecabc8a1f2ea"
 _UI_TICK_INTERVAL_MS = 200
 
 try:  # Pillow はヘッダーやトレイアイコン描画に利用
@@ -513,15 +511,10 @@ class App:
         self._notifier_lock = threading.Lock()
         self._snapshot: BatterySnapshot | None = None
         self._commands = queue.Queue()
-        self._fw_lock = threading.Lock()
-        self._fw_pending: set[str] = set()
         self._tray_ready = threading.Event()
         self._target_pending = False
         self._stop = threading.Event()
         self._last_display = float("-inf")
-        self._last_fw_check: datetime | None = None
-        self._last_fw_result = None
-        self._fw_notified: str | None = None  # 新版通知済みの版（同一版の再送抑止）
 
         # ワーカー/pystrayスレッド結果のマーシャリング（メインスレッドのみTkを触る）
         self._ui_events: queue.Queue = queue.Queue()
@@ -745,9 +738,9 @@ class App:
             scale = getattr(self, "_ui_scale", 1.0)
             card_wrap = max(140, canvas_w - int(round(48 * scale)))
             dev_wrap = max(80, (canvas_w - int(round(44 * scale))) // 2)
-            fw_wrap = max(120, canvas_w - int(round(160 * scale)))
             for lbl in (
                 self.wrist_label,
+                self.fw_hint,
                 self.local_http_label,
                 self.diag_line_label,
                 self._thresholds_hint_label,
@@ -763,7 +756,6 @@ class App:
                 self.verified_ip_label,
             ):
                 lbl.configure(wraplength=dev_wrap)
-            self.fw_latest.configure(wraplength=fw_wrap)
         self._sync_scrollregion()
 
     def _sync_auto_start_minimized_state(self) -> None:
@@ -1341,25 +1333,25 @@ class App:
         fw_card, self._section_fw = self._make_card(tab_overview, t(lang, "section_fw"))
         fw_card.pack(fill="x", pady=(0, 8))
 
-        fw_body = tk.Frame(fw_card, bg=p["card"])
-        fw_body.pack(fill="x")
-        self._card_frames.append(fw_body)
-        fw_info = tk.Frame(fw_body, bg=p["card"])
-        fw_info.pack(side="left", fill="x", expand=True)
-        self._card_frames.append(fw_info)
-
-        self.fw_current = tk.Label(fw_info, text=t(lang, "fw_current") + ": -", **label_kw)
+        self.fw_current = tk.Label(fw_card, text=t(lang, "fw_current") + ": -", **label_kw)
         self.fw_current.pack(fill="x", pady=1)
-        self.fw_latest = tk.Label(
-            fw_info, text=t(lang, "fw_latest") + ": -", wraplength=int(round(300 * scale)), **label_kw
+        self.fw_hint = tk.Label(
+            fw_card, text=t(lang, "fw_hint"), wraplength=int(round(300 * scale)), **label_kw
         )
-        self.fw_latest.pack(fill="x", pady=1)
-        self.fw_verified = tk.Label(fw_info, text=t(lang, "fw_verified_at") + ": -", **label_kw)
-        self.fw_verified.pack(fill="x", pady=1)
-        self._secondary_labels.extend([self.fw_current, self.fw_latest, self.fw_verified])
+        self.fw_hint.pack(fill="x", pady=1)
+        self._secondary_labels.extend([self.fw_current, self.fw_hint])
 
-        self.fw_btn = self._make_button(fw_body, t(lang, "button_fw_check"), self.fw_check)
-        self.fw_btn.pack(side="right", anchor="n", padx=(8, 0))
+        fw_actions = tk.Frame(fw_card, bg=p["card"])
+        fw_actions.pack(fill="x", pady=(5, 0))
+        self._card_frames.append(fw_actions)
+        self.discord_btn = self._make_button(
+            fw_actions, t(lang, "button_discord"), lambda: self._open_fw_link(DISCORD_URL)
+        )
+        self.discord_btn.pack(side="left")
+        self.guide_btn = self._make_button(
+            fw_actions, t(lang, "button_fw_guide"), lambda: self._open_fw_link(FW_GUIDE_URL)
+        )
+        self.guide_btn.pack(side="left", padx=(8, 0))
 
         # 診断カード
         diag_card, self.diag_header_label = self._make_card(tab_overview, t(lang, "diag_header"))
@@ -1467,12 +1459,6 @@ class App:
         )
         self.auto_start_minimized_cb.pack(fill="x", padx=(20, 0), pady=(0, 2))
 
-        self.fw_auto_var = tk.BooleanVar(value=self.settings.fw_auto_check)
-        self.fw_auto_cb = tk.Checkbutton(
-            opt_card, text=t(lang, "fw_auto_check"), variable=self.fw_auto_var, **cb_kw
-        )
-        self.fw_auto_cb.pack(fill="x", pady=2)
-
         self.local_http_var = tk.BooleanVar(value=self.settings.local_http_enabled)
         self.local_http_cb = tk.Checkbutton(
             opt_card, text=t(lang, "local_http_enable"), variable=self.local_http_var, **cb_kw
@@ -1481,7 +1467,6 @@ class App:
         self._checkbuttons.extend([
             self.auto_start_cb,
             self.auto_start_minimized_cb,
-            self.fw_auto_cb,
             self.local_http_cb,
         ])
         self._sync_auto_start_minimized_state()
@@ -1607,10 +1592,11 @@ class App:
         self.auto_start_cb.config(text=t(lang, "auto_start"))
         if hasattr(self, "auto_start_minimized_cb"):
             self.auto_start_minimized_cb.config(text=t(lang, "auto_start_minimized"))
-        self.fw_auto_cb.config(text=t(lang, "fw_auto_check"))
         self.conn_btn.config(text=t(lang, "button_conn_test"))
         self.notify_btn.config(text=t(lang, "button_notify_test"))
-        self.fw_btn.config(text=t(lang, "button_fw_check"))
+        self.fw_hint.config(text=t(lang, "fw_hint"))
+        self.discord_btn.config(text=t(lang, "button_discord"))
+        self.guide_btn.config(text=t(lang, "button_fw_guide"))
         self.save_btn.config(text=t(lang, "button_save"))
         self.lang_button.config(text=t(lang, "button_language"))
         self.settings_button.config(text=t(lang, "button_open_settings"))
@@ -1664,7 +1650,6 @@ class App:
         else:
             # テスト用の最小モック互換
             self.battery_label.config(text=t(lang, "battery"))
-        self._apply_fw_result(self._last_fw_result)
 
     def toggle_language(self) -> None:
         self.settings.language = "en" if self.settings.language == "ja" else "ja"
@@ -1725,6 +1710,7 @@ class App:
                     self.notifier.pause()  # 停止時休止、復帰時再開
 
     def _render_empty_snapshot(self, lang: str) -> None:
+        self.fw_current.config(text=t(lang, "fw_current") + ": -")
         self.progress["value"] = 0
         self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
         self._soc_sub_label.config(text=t(lang, "battery_no_data"))
@@ -1902,19 +1888,6 @@ class App:
                 self._set_pill_tone(self.ws_label, self._ws_tone)
 
             self._sync_local_http_labels(lang)
-
-            # 任意の24時間ごとFW確認（既定OFF。未取得版の初回空振りは行わず、時刻も記録しない）
-            if self.settings.fw_auto_check and not self._target_pending:
-                current = snap.version if snap is not None else None
-                if current is not None:
-                    now_dt = datetime.now()
-                    if (
-                        self._last_fw_check is None
-                        or (now_dt - self._last_fw_check).total_seconds()
-                        >= self.settings.fw_check_interval_hours * 3600
-                    ):
-                        self._last_fw_check = now_dt
-                        self._fw_check_worker(current)
         finally:
             if (stop is None or not stop.is_set()) and not self._want_quit.is_set():
                 try:
@@ -1973,58 +1946,15 @@ class App:
             self.status_line.config(text=t(lang, "settings_no_verified"))
             self._set_status_tone("warn")
 
-    def fw_check(self) -> None:
-        lang = self.settings.language
-        with self._snap_lock:
-            current = self._snapshot.version if self._snapshot else None
-        self._fw_check_worker(current, lang)
-
-    def _fw_check_worker(self, current: str | None, lang: str | None = None) -> None:
-        lang = lang or self.settings.language
-
-        def worker() -> None:
-            result = check_firmware(current, Path(self.settings.fw_registry_path or REGISTRY_DEFAULT))
-            if result.state == STATE_VERIFIED and result.newer:
-                latest = result.latest or "?"
-                with self._fw_lock:
-                    send = latest != self._fw_notified and latest not in self._fw_pending
-                    if send:
-                        self._fw_pending.add(latest)
-                if send:
-                    ok = False
-                    try:
-                        ok = self.ws.send_notification(t(lang, "notify_fw_new", version=latest))
-                    finally:
-                        with self._fw_lock:
-                            self._fw_pending.discard(latest)
-                            if ok:
-                                self._fw_notified = latest
-            self._post(lambda: self._apply_fw_result(result))
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def _apply_fw_result(self, result) -> None:
-        # 確認中の言語切替にも追従するため、描画時点の言語を使う。
-        lang = self.settings.language
-        self._last_fw_result = result
-        with self._snap_lock:
-            snap = self._snapshot
-        current = snap.version if snap else None
-        self.fw_current.config(text=t(lang, "fw_current") + ": " + (current or "-"))
-        if result is None:
-            self.fw_latest.config(text=t(lang, "fw_latest") + ": -")
-            self.fw_verified.config(text=t(lang, "fw_verified_at") + ": -")
-        elif result.state == STATE_VERIFIED:
-            self.fw_latest.config(text=t(lang, "fw_latest") + ": " + (result.latest or "-"))
-            self.fw_verified.config(text=t(lang, "fw_verified_at") + ": " + (result.verified_at or "-"))
-        else:
-            reason_code = getattr(result, "reason_code", "")
-            if reason_code:
-                reason = t(lang, reason_code)
-            else:
-                reason = result.reason or t(lang, "fw_none_registered")
-            self.fw_latest.config(text=t(lang, "fw_cannot_verify") + f" ({reason})")
-            self.fw_verified.config(text=t(lang, "fw_verified_at") + ": -")
+    def _open_fw_link(self, url: str) -> None:
+        try:
+            if webbrowser.open(url):
+                return
+        except (OSError, webbrowser.Error):
+            pass
+        self._status_key = "fw_link_error"
+        self.status_line.config(text=t(self.settings.language, self._status_key))
+        self._set_status_tone("warn")
 
     def save(self) -> None:
         lang = self.settings.language
@@ -2067,7 +1997,6 @@ class App:
             "device_host": host,
             "auto_start": self.auto_start_var.get(),
             "auto_start_minimized": auto_start_minimized,
-            "fw_auto_check": self.fw_auto_var.get(),
             "local_http_enabled": self.local_http_var.get(),
             "theme": theme_value,
         }
@@ -2111,7 +2040,6 @@ class App:
         changed = s.device_host != old_host
         if changed:
             self.settings_button.config(state=tk.DISABLED)
-            self._last_fw_check = None
 
         def apply_settings():
             if changed:

@@ -14,8 +14,6 @@
 - `version.py`: version parsing and comparison (single source of truth)
 - `engine.py`: sampling (30s fetch, 75s expiry) and target selection (manual first, verified-IP fallback)
 - `notify.py`: threshold state machine; one-time notice for empty/changed settings name after FW update
-- `fw.py`: FW check via source-verified registry (empty registry shows "Cannot verify")
-- `data/fw_registry.json`: bundled FW verification registry (source-verified entries only; empty when unverified)
 - `xsoverlay.py`: official XSOverlay WebSocket (notifications only; wrist-list addition held)
 - `local_http.py`: loopback-only local HTTP server for compat display (optional, default OFF, `127.0.0.1:42137/ft` for integer SOC or `null`, `127.0.0.1:42137/icon.png` for the app icon PNG)
 - `gui.py`: JA/EN GUI (system/dark/light themes, custom battery gauge, tabbed layout), optional tray residency, device settings button
