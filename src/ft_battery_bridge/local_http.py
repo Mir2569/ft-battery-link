@@ -2,9 +2,11 @@
 
 - 有効時のみ 127.0.0.1:42137（既定）で待ち受け、GET /ft に 0〜100 の整数
   または null（未取得・失効・切替中）を JSON で返す
+- あわせて GET /icon.png で同梱アプリアイコン（PNG）を返す（GET /icon.png は
+  機器通信や通知を増やさず、GET /ft の読み取り状態や HTTP_ACTIVE 判定に影響しない）
 - 既にアプリが取得済みの残量だけを共有し、表示側のポーリングで機器通信や
   通知を増やさない。IP・設定・FW版・認証情報は応答に含めない
-- Host（127.0.0.1:<port>）・パス（/ft 完全一致）・メソッド（GET/OPTIONS）を
+- Host（127.0.0.1:<port>）・パス（/ft または /icon.png 完全一致）・メソッド（GET/OPTIONS）を
   厳格検証し、外部サイト（https:// や非ローカル http://）の Origin を拒否する
 - 無効化・終了時にポートを解放し、ポート競合時は監視・通知を継続したまま
   HTTP_CONFLICT として区別する
@@ -19,12 +21,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import urlsplit
 
+from .icons import PNG_SIGNATURE, load_app_icon_png
 from .soc import validate_soc
 
 LOCAL_HTTP_HOST = "127.0.0.1"
 LOCAL_HTTP_PORT = 42137
 LOCAL_HTTP_PATH = "/ft"
+LOCAL_HTTP_ICON_PATH = "/icon.png"
 RECENT_READ_SECONDS = 60.0
+
+_ALLOWED_PATHS = frozenset({LOCAL_HTTP_PATH, LOCAL_HTTP_ICON_PATH})
 
 HTTP_DISABLED = "disabled"
 HTTP_WAITING = "waiting"
@@ -122,7 +128,7 @@ class _LocalBatteryHandler(BaseHTTPRequestHandler):
         if self.headers.get("Host") != expected_host:
             self._send_empty(403)
             return False, None
-        if self.path != LOCAL_HTTP_PATH:
+        if self.path not in _ALLOWED_PATHS:
             self._send_empty(404)
             return False, None
         ok, cors_origin = _check_origin(self.headers.get("Origin"))
@@ -140,6 +146,21 @@ class _LocalBatteryHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         ok, cors_origin = self._validate_request()
         if not ok:
+            return
+        if self.path == LOCAL_HTTP_ICON_PATH:
+            icon_bytes = self.server.owner._read_icon()  # type: ignore[attr-defined]
+            if icon_bytes is None:
+                self._send_empty(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Length", str(len(icon_bytes)))
+            for key, value in self._cors_headers(cors_origin).items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(icon_bytes)
             return
         soc = self.server.owner._read_soc()  # type: ignore[attr-defined]
         body = json.dumps(soc).encode("ascii")
@@ -178,8 +199,10 @@ class LocalBatteryServer:
         port: int = LOCAL_HTTP_PORT,
         recent_seconds: float = RECENT_READ_SECONDS,
         clock: Callable[[], float] | None = None,
+        icon_provider: Callable[[], bytes | None] | None = None,
     ) -> None:
         self._provider = provider or (lambda: None)
+        self._icon_provider = icon_provider or load_app_icon_png
         self._host = host
         self._port = port
         self._recent_seconds = recent_seconds
@@ -210,6 +233,17 @@ class LocalBatteryServer:
         with self._lock:
             provider = self._provider
         return validate_soc(provider())
+
+    def _read_icon(self) -> bytes | None:
+        with self._lock:
+            icon_provider = self._icon_provider
+        try:
+            data = icon_provider()
+        except Exception:
+            return None
+        if not isinstance(data, bytes) or not data.startswith(PNG_SIGNATURE):
+            return None
+        return data
 
     def _record_read(self) -> None:
         now = self._clock()

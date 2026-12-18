@@ -19,10 +19,10 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - Battery: reads only the first 256 bytes of the device root page `/`, extracting `window.__SOC` (integer validated 0–100) and `window.__VER` independently; battery still shown when the version marker is missing
   - If the battery digits end at byte 256, the app skips that reading for display and notifications because more digits may follow.
 - While XSOverlay runs: fetch every 30s, display refresh every 15s, data expires after 75s
-- Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart
+- Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart. `SendNotification` attaches the original app icon (`useBase64Icon`, falling back safely to no icon if loading fails)
 - Firmware check: current version, verified latest version, verified date, manual check, optional check every 24h (default OFF). Only source-verified entries are treated as latest; otherwise "Cannot verify"
 - JA/EN GUI: system-following/dark/light theme switching, large color-coded battery percentage & custom threshold-marked battery gauge, connection/XSOverlay/wrist-display status, last update, Overview/Settings tabs with enlarged active tab header, FW fields, threshold editing, connection/notification tests, settings save, diagnostics, and original face+battery window/tray/EXE icons
-- Local HTTP compat (optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`. Never includes IP, settings, firmware version, or credentials. Does not add a wrist entry on its own
+- Local HTTP compat (optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`, and serves the original app icon PNG on `GET /icon.png` (accessing `/icon.png` never triggers device fetches/notifications or alters `HTTP_ACTIVE` state). Never includes IP, settings, firmware version, or credentials. Does not add a wrist entry on its own
 - Tray resident, single-instance guard, optional auto-start (default OFF)
 
 ## Important held item
@@ -43,7 +43,7 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - `notify.py`: threshold state machine; one-time notice for empty/changed settings name after FW update
 - `fw.py`: FW check via source-verified registry (empty registry shows "Cannot verify")
 - `xsoverlay.py`: official XSOverlay WebSocket (notifications only; wrist-list addition held)
-- `local_http.py`: loopback-only local HTTP server for compat display (optional, default OFF, `127.0.0.1:42137/ft`, integer SOC or `null` only)
+- `local_http.py`: loopback-only local HTTP server for compat display (optional, default OFF, `127.0.0.1:42137/ft` for integer SOC or `null`, `127.0.0.1:42137/icon.png` for the app icon PNG)
 - `gui.py`: JA/EN GUI (system/dark/light themes, custom battery gauge, tabbed layout), optional tray residency, device settings button
 - `icons.py`: original icon renderer (generic face+battery multi-size ICO/PNG app icon and dynamic battery tray icon)
 - `assets/`: original application icon assets (`app_icon.ico` / `app_icon.png`)
@@ -65,7 +65,7 @@ Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverl
 
 ### Local HTTP compatibility setup & disabling (optional, default OFF)
 
-Intended for environments that already have a compatible display client reading `http://127.0.0.1:42137/ft`. By itself, this feature does not add an entry to XSOverlay's wrist battery list and never modifies XSOverlay files or ships/applies unofficial patches.
+Intended for environments that already have a compatible display client reading `http://127.0.0.1:42137/ft` and `http://127.0.0.1:42137/icon.png`. By itself, this feature does not add an entry to XSOverlay's wrist battery list and never modifies XSOverlay files or ships/applies unofficial patches.
 
 - **Enable / migrate from a legacy bridge**: Stop any legacy bridge using `127.0.0.1:42137` first, then turn ON "Local HTTP compat" on the Settings tab and click Save settings
 - **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the Manual host field on the Settings tab
@@ -104,7 +104,7 @@ python scripts/build.py   # dist/: EXE, ZIP, SHA256SUMS.txt
 
 ## Privacy
 
-No usage statistics. Only the first bytes of the LAN device's `/` and the local XSOverlay WebSocket are accessed. No video, full settings, or credentials are fetched or stored. Only when Local HTTP compat is explicitly enabled can other apps or permitted local display browser contexts on the same PC read the numeric battery value (`0`–`100` or `null`) from `http://127.0.0.1:42137/ft`; external site `Origin`s (`https://` or non-local `http://`), invalid `Host`/paths, and device IPs, settings, or firmware versions are never exposed. See docs/privacy.md.
+No usage statistics. Only the first bytes of the LAN device's `/` and the local XSOverlay WebSocket are accessed. No video, full settings, or credentials are fetched or stored. Only when Local HTTP compat is explicitly enabled can other apps or permitted local display browser contexts on the same PC read the numeric battery value (`0`–`100` or `null`) from `http://127.0.0.1:42137/ft` and the app icon PNG from `http://127.0.0.1:42137/icon.png`; external site `Origin`s (`https://` or non-local `http://`), invalid `Host`/paths, and device IPs, settings, or firmware versions are never exposed. See docs/privacy.md.
 
 ## Investigation / Licenses
 

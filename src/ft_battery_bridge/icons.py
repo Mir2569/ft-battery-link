@@ -5,6 +5,7 @@ Pillow の幾何学描画のみで生成する（汎用「顔＋バッテリー�
 """
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import Sequence
 
@@ -12,6 +13,7 @@ from PIL import Image, ImageDraw
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 ICO_SIZES: tuple[int, ...] = (256, 128, 64, 48, 32, 24, 16)
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 # カラーパレット（モダンダークスレート基調）
 BG_TOP = (15, 23, 42, 255)            # #0F172A
@@ -31,6 +33,26 @@ COLOR_HIGH = (34, 197, 94)    # #22C55E
 def asset_path(name: str) -> Path:
     """パッケージ同梱アセットのパスを返す。"""
     return ASSETS_DIR / name
+
+
+def load_app_icon_png(path: Path | None = None) -> bytes | None:
+    """アプリアイコン PNG バイト列を読み込む。存在しない・不正形式時は None。"""
+    try:
+        target = Path(path) if path is not None else asset_path("app_icon.png")
+        data = target.read_bytes()
+    except (OSError, TypeError, ValueError):
+        return None
+    if not data.startswith(PNG_SIGNATURE):
+        return None
+    return data
+
+
+def load_app_icon_base64(path: Path | None = None) -> str | None:
+    """アプリアイコン PNG を raw Base64 文字列（data URI 接頭辞なし）で返す。"""
+    data = load_app_icon_png(path)
+    if data is None:
+        return None
+    return base64.b64encode(data).decode("ascii")
 
 
 def soc_color(soc: int | None) -> tuple[int, int, int]:
