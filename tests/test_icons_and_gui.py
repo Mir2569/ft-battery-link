@@ -259,6 +259,9 @@ def test_real_gui_tabs_themes_language_and_preview():
         assert app.battery_label.cget("text") == "15%"
         app.toggle_language()
         assert app.settings.language == "en"
+        assert app.fw_current.cget("text") == t("en", "fw_current") + ": 1.0.4c"
+        assert app.fw_latest.cget("text") == t("en", "fw_latest") + ": -"
+        assert app.fw_verified.cget("text") == t("en", "fw_verified_at") + ": -"
         assert app.root.title() == t("en", "app_title")
         assert app.battery_label.cget("text") == "15%"
         assert app._hero_name_label.cget("text") == t("en", "device_short_name")
@@ -304,7 +307,7 @@ def test_real_gui_tabs_themes_language_and_preview():
             reason="該当機器の登録なし",
             reason_code="fw_reason_no_entry",
         )
-        app._apply_fw_result("en", fw_res)
+        app._apply_fw_result(fw_res)
         assert app.fw_latest.cget("text") == (
             f"{t('en', 'fw_cannot_verify')} ({t('en', 'fw_reason_no_entry')})"
         )
