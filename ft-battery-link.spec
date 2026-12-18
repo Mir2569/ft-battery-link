@@ -24,7 +24,7 @@ exe = EXE(
     a.scripts,
     a.binaries,
     a.datas,
-    [],
+    [('B', None, 'OPTION')],
     name='ft-battery-link',
     debug=False,
     bootloader_ignore_signals=False,

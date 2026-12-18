@@ -4,7 +4,7 @@
 
 ## Using the app
 
-- Unless imported from the previous app, settings are created at `%APPDATA%\FTBatteryLink\settings.json` when you first click Save settings on the Settings tab
+- Settings are created at `%APPDATA%\FTBatteryLink\settings.json` when you first click Save settings on the Settings tab
 - If auto-discovery fails, enter a LAN IP or hostname under Manual host on the Settings tab and save. Clear it to resume discovery
 - Use the top-right language button to switch between Japanese and English. Enter comma-separated integer thresholds from 0 to 99. The reactivation level automatically adjusts above the highest threshold
 - Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
@@ -34,7 +34,7 @@ Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay
 
 Intended for environments that already have a compatible display client reading `http://127.0.0.1:42137/ft` and `http://127.0.0.1:42137/icon.png`. By itself, this feature does not add an entry to XSOverlay's wrist battery list and never modifies XSOverlay files or ships/applies unofficial patches.
 
-- **Enable / migrate from a legacy HTTP service**: Stop any legacy HTTP service using `127.0.0.1:42137` first, then turn ON "Local HTTP compat" on the Settings tab and click Save settings
+- **Enable**: Make sure no other process is using `127.0.0.1:42137`, then turn ON "Local HTTP compat" on the Settings tab and click Save settings
 - **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the Manual host field on the Settings tab
 - **Disable**: Turn OFF the checkbox on the Settings tab and click Save settings to stop listening and release port `42137` immediately (also released on exit)
 - **Status meanings**:
@@ -44,4 +44,4 @@ Intended for environments that already have a compatible display client reading 
 
 ## Wrist display limitations
 
-FT Battery Link uses XSOverlay notifications. It does not add entries to the wrist battery list or modify XSOverlay. See the [API investigation](investigation.md) for details.
+FT Battery Link uses XSOverlay notifications. It does not add entries to the wrist battery list or modify XSOverlay. See the [API investigation (Japanese)](investigation.md) for details.
