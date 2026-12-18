@@ -27,10 +27,27 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest tests -q
-      - run: python scripts/build.py
+      - name: Build installer and portable ZIP
+        shell: pwsh
+        run: |
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$inno\ISCC.exe")) {
+            choco install innosetup --version=6.4.3 --allow-downgrade -y
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $env:PATH = "$inno;$env:PATH"
+          python scripts/build.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in 'FT-Battery-Bridge-Setup.exe','FT-Battery-Bridge-Portable.zip') {
+            $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
+            if ((Get-Content dist/SHA256SUMS.txt -Encoding UTF8) -notcontains "$hash  $file") {
+              throw "Checksum mismatch for $file"
+            }
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: ft-battery-bridge-windows
           path: |
-            dist/ft-battery-bridge.zip
+            dist/FT-Battery-Bridge-Setup.exe
+            dist/FT-Battery-Bridge-Portable.zip
             dist/SHA256SUMS.txt

@@ -62,12 +62,25 @@ NareFace（ナレトラ）の電池残量とファームウェア版を、XSOver
 
 ## 導入手順
 
-1. ZIP（`ft-battery-bridge.zip`）と `SHA256SUMS.txt` を取得し、SHA256照合する
-2. lib を含むZIP全体を解凍して `ft-battery-bridge.exe` を実行する（Python不要）
+1. `FT-Battery-Bridge-Setup.exe`（推奨）を開き、個人開発の非公式アプリである旨とMITライセンスを確認して、インストール先を選びます（既定は `%LocalAppData%\Programs\FT Battery Bridge`）。
+2. ショートカットと自動起動を選びます。初回はスタートメニューへの追加と完了後の起動がON、デスクトップへの追加と自動起動がOFFです。
 3. 「設定」タブを開き、初めて「設定を保存」を押した時に設定ファイル `%APPDATA%\FTBatteryBridge\settings.json` が作成される
 4. 接続先を自動検出できない場合は「設定」タブの手動ホスト欄にLAN内IPまたはホスト名を入力して保存する。空欄で自動検出に戻る
 5. 右上の言語ボタンで日英を切り替える。閾値は0〜99の整数をカンマで区切る。再通知を有効にする残量は最大閾値を超えるよう自動調整される
 6. ×でトレイに格納し、アイコンのメニューから再表示・終了する。トレイが使えない場合は×で終了する。自動起動の登録はEXE版のみ
+
+**ポータブル版** を使う場合は `FT-Battery-Bridge-Portable.zip` を保存先に丸ごと展開し、`ft-battery-bridge.exe` を実行します。移動前に自動起動をOFFにして保存し、移動後に再度ONにして保存してください。両版は設定を共有し、自動起動に登録できるEXEは1つです。チェック欄は現在のEXEのRun登録を示し、Windowsのスタートアップ画面での無効化は反映しません。
+
+<details>
+<summary>SHA256の照合（任意）</summary>
+
+実行前にPowerShellで次のコマンドを実行し、`SHA256SUMS.txt` の同じファイル名の行と比較できます。ポータブル版はファイル名をZIPに置き換えます。不一致の場合は実行しないでください。
+
+```powershell
+Get-FileHash .\FT-Battery-Bridge-Setup.exe -Algorithm SHA256
+```
+
+</details>
 
 画面だけ確認する場合は `ft-battery-bridge.exe --preview` で起動する。機器・XSOverlayへの接続と設定保存は無効になり、×で終了する。
 
@@ -85,9 +98,10 @@ NareFace（ナレトラ）の電池残量とファームウェア版を、XSOver
 
 ## 更新・復旧・削除
 
-- 更新: 新しいZIPをSHA256照合して展開し、アプリ終了後に `lib/` と `licenses/`・`LICENSE` を含む展開先一式を入れ替える
+- インストール版はトレイから終了後、新しいセットアップを実行すると保存先と設定を引き継ぎます。削除はWindowsの「設定」→「アプリ」→「FT Battery Bridge」→「アンインストール」で行います。ショートカットとこのEXEの自動起動登録を解除し、共有の設定と接続履歴を削除するか選べます。
+- ポータブル版の更新はトレイから終了後、新しいZIPの展開内容でフォルダ一式を入れ替えます。
 - 復旧: 設定が破損した場合は `settings.json` を削除すると既定値で再起動する
-- 削除: 自動起動をONにしていた場合はアプリ内のチェックをOFFにして「設定を保存」を押してから終了し（HKCU の Run キー `FTBatteryBridge` 値が削除される）、ZIP 展開先一式（EXE・`lib/`・`licenses/`・`LICENSE` 等）と `%APPDATA%\FTBatteryBridge` を削除する
+- ポータブル版の削除は自動起動をOFFにして保存し、終了後に展開先を削除します。`%APPDATA%\FTBatteryBridge` は他のコピーで利用しない場合に限り削除してください。
 
 ## トラブルシューティング
 
@@ -108,7 +122,8 @@ python -m venv .venv
 .venv\Scripts\activate      # PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 python -m pytest tests -q
-python scripts/build.py   # dist/ に EXE・ZIP・SHA256SUMS.txt
+# Inno Setup 6.4以降の6系の ISCC.exe をPATHに追加。ZIPのみなら --portable-only を指定
+python scripts/build.py   # dist/ にセットアップ・ポータブルZIP・SHA256SUMS.txt
 ```
 
 ## プライバシー

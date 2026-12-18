@@ -1,0 +1,7 @@
+FT Battery Bridge について
+
+FT Battery Bridge は個人が開発する非公式アプリです。NareMotion、XSOverlay、Valve からの承認や支援は受けていません。
+
+このアプリは LAN 内の NareFace から電池残量とファームウェア版を読み取り、XSOverlay と連携して通知します。設定と最後に接続できた機器の IP アドレスはこの PC に保存されます。
+
+アプリ本体には以下の MIT ライセンスが適用され、動作の保証はありません。同梱ライブラリのライセンスはインストール先の licenses フォルダーで確認できます。

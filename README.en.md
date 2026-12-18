@@ -62,12 +62,25 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 ## Installation
 
-1. Obtain `ft-battery-bridge.zip` and `SHA256SUMS.txt`; verify the SHA256
-2. Extract the entire ZIP including lib and run `ft-battery-bridge.exe` (no Python required)
+1. Run `FT-Battery-Bridge-Setup.exe` (recommended). Review the unofficial app notice and MIT License, then choose a folder (default `%LocalAppData%\Programs\FT Battery Bridge`).
+2. Choose shortcuts and auto-start. The Start menu shortcut and launch after setup default to ON. Desktop shortcut and auto-start default to OFF.
 3. Settings are created at `%APPDATA%\FTBatteryBridge\settings.json` when you first click Save settings on the Settings tab
 4. If auto-discovery fails, enter a LAN IP or hostname under Manual host on the Settings tab and save. Clear it to resume discovery
 5. Use the top-right language button to switch between Japanese and English. Enter comma-separated integer thresholds from 0 to 99. The reactivation level automatically adjusts above the highest threshold
 6. Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
+
+**Portable option** — Extract all of `FT-Battery-Bridge-Portable.zip` to its final folder and run `ft-battery-bridge.exe`. Turn off auto-start and save before moving. After moving, enable it again and save. Both editions share settings and only one EXE can be registered at a time. The checkbox reflects the current EXE's Run entry, even if Windows has disabled it in Startup Apps.
+
+<details>
+<summary>Optional SHA256 verification</summary>
+
+Before running, compare the PowerShell result below with the matching filename in `SHA256SUMS.txt`. Substitute the ZIP name for the portable edition. Stop if they differ.
+
+```powershell
+Get-FileHash .\FT-Battery-Bridge-Setup.exe -Algorithm SHA256
+```
+
+</details>
 
 Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. Close the window to exit preview.
 
@@ -85,9 +98,10 @@ Intended for environments that already have a compatible display client reading 
 
 ## Update / Recovery / Removal
 
-- Update: verify and extract the new ZIP, then exit the app and replace the entire folder including `lib/`, `licenses/`, and `LICENSE`
+- Installed edition — Quit from the tray and run the new setup to reuse your folder and settings. To remove, use Windows Settings → Apps → FT Battery Bridge → Uninstall. Shortcuts and this EXE's auto-start entry are removed. Choose whether to delete shared settings and device history.
+- Portable update — Quit and replace the entire extracted folder with the new ZIP contents.
 - Recovery: delete `settings.json` to restart with defaults
-- Removal: if auto-start was enabled, turn it OFF in the app and click Save settings before exiting (removes the `FTBatteryBridge` value under the HKCU Run key), then delete the entire extracted ZIP folder (EXE, `lib/`, `licenses/`, `LICENSE`, etc.) and `%APPDATA%\FTBatteryBridge`
+- Portable removal — Disable auto-start, save, quit and delete the extracted folder. Keep `%APPDATA%\FTBatteryBridge` if another copy uses it.
 
 ## Troubleshooting
 
@@ -108,7 +122,8 @@ python -m venv .venv
 .venv\Scripts\activate      # PowerShell: .\.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
 python -m pytest tests -q
-python scripts/build.py   # dist/: EXE, ZIP, SHA256SUMS.txt
+# Add Inno Setup 6.4+ (6.x) ISCC.exe to PATH or use --portable-only for ZIP only
+python scripts/build.py   # dist/: Setup EXE, Portable ZIP, SHA256SUMS.txt
 ```
 
 ## Privacy
