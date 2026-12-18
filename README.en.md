@@ -14,7 +14,7 @@ FT Battery Link shows the battery level and firmware version of your NareFace (N
 | --- | --- |
 | ![Overview tab (Dark theme)](docs/images/screenshot-en-dark.png) | ![Settings tab (Light theme)](docs/images/screenshot-en-light-settings.png) |
 
-> Note: Reference screenshots rendered with synthetic sample data (no real device IPs or personal settings). These screenshots predate the replacement of manual and scheduled firmware checks with buttons for the official Discord and update guide.
+> Note: Reference screenshots rendered with synthetic sample data (no real device IPs or personal settings).
 
 ## Setup
 

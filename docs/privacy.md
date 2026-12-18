@@ -4,7 +4,7 @@
 
 ## 収集しない情報
 
-- 利用統計・テレメトリ・外部送信は一切ありません
+- アプリは利用統計やテレメトリを収集・送信しません
 - 機器の映像、設定全文、認証情報（トークン・パスワード）を取得・保存しません
 - 個人の実 IP や個人パスをコードやリポジトリに固定しません
 
@@ -32,9 +32,9 @@
 - Baballonia の設定ファイル `LocalSettings.json`（ローカルファイル読み取りのみ・ネットワーク送信なし）から `LastOpenedFaceCamera` キーの値だけを読みます
 - XSOverlay のローカル WebSocket `ws://localhost:42070`（通知送信のみ）
 - 互換ローカル HTTP（任意・既定 OFF）: 有効時のみ `127.0.0.1:42137` の `GET /ft` に対し取得済み残量整数（`0`〜`100`）または `null` のみを、`GET /icon.png` に対し同梱アプリアイコン PNG のみを応答します（設定・IP・FW 版・認証情報は返しません）。不正な `Host`・パスおよび外部 `Origin` を拒否し、無効化・終了時にポートを解放します
-- 公式Discordと更新ガイド（Notion）はボタンを押したときだけ既定のブラウザーで開きます。URL に機器情報や設定は含めません。
+- 公式Discordと更新ガイド（Notion）はボタンを押したときだけ既定のブラウザーで開きます。URL に機器情報や設定は含めません。リンク先への通信はブラウザーが行います。
 - MDNS 名前解決: 機器ページに `window.__MDNS` がある場合のみ、OS の標準名前解決（`socket.getaddrinfo("<name>.local", ...)`）を単発で実行します（ネットワークスキャンや自動書き込みは行いません）
-- 設定画面のブラウザ起動: 「機器の設定画面を開く」ボタンを押したときのみ、検証済み LAN 内 IP のルートページ（`http://<verified_ip>:<device_port>/`、`/ota` は不使用）を既定のブラウザで開きます
+- 設定画面のブラウザ起動: 「本体設定画面を開く」ボタンを押したときのみ、検証済み LAN 内 IP のルートページ（`http://<verified_ip>:<device_port>/`、`/ota` は不使用）を既定のブラウザで開きます
 - OS テーマ読み取り: テーマ設定が `system` の場合のみ、`HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme` を読み取り専用で参照します
 
 ---
@@ -45,7 +45,7 @@
 
 ## Information Not Collected
 
-- No usage statistics, telemetry, or external transmissions of any kind
+- The app does not collect or send usage statistics or telemetry.
 - Video streams, full device settings, and credentials (tokens or passwords) are never fetched or stored
 - Personal IP addresses and personal file paths are never hardcoded in source code or the repository
 
@@ -73,7 +73,7 @@
 - Reads only `LastOpenedFaceCamera` from Baballonia's local `LocalSettings.json` (local file read only; no network transmission)
 - Connects to XSOverlay's local WebSocket `ws://localhost:42070` (sending notifications only)
 - Local HTTP compat (optional, default OFF): when enabled, responds only on `127.0.0.1:42137` with the cached battery integer (`0`–`100`) or `null` for `GET /ft`, and the bundled app icon PNG for `GET /icon.png` (never exposes settings, IPs, firmware versions, or credentials). Invalid `Host`/paths and external `Origin`s are rejected, and the port is released on disable or exit
-- The official Discord and update guide (Notion) open in your default browser only when you select their buttons. The URLs contain no device data or settings.
+- The official Discord and update guide (Notion) open in your default browser only when you select their buttons. The browser contacts the linked site. The URLs contain no device data or settings.
 - mDNS name resolution: when `window.__MDNS` is present, performs a single-shot OS name resolution (`socket.getaddrinfo("<name>.local", ...)`) without scanning or writing records
 - Device settings page launch: only when you click **Open device settings page**, opens the root page of the verified LAN IP (`http://<verified_ip>:<device_port>/`; never `/ota`) in your default browser
 - OS theme lookup: when theme is set to `system`, performs a read-only lookup of `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`

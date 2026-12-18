@@ -10,14 +10,14 @@
 - Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
 - When **Auto-start (optional)** is enabled on the Settings tab, you can also enable **Start minimized to system tray on auto-start** (registers HKCU Run with `--minimized` so sign-in starts hidden in the system tray when tray support is available, falling back to showing the window if the tray is unavailable or fails to initialize)
 
-Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. Close the window to exit preview.
+Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. The two firmware buttons still open external sites in your browser. Close the window to exit preview.
 
 ## Features
 
 - Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). JSON files up to 1 MiB are parsed locally. Full settings and credentials are never stored. Video is never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
 - Manual target: LAN IP or hostname (takes priority over auto-discovery; loopback is rejected as a target)
 - MDNS settings name: shows `window.__MDNS` from the device page (missing marker vs empty name are distinguished). Short names (e.g. `nareface`) get `.local` appended exactly once for the standard mDNS form; names already ending in `.local` are not double-appended. Resolution result and IP-match status are shown separately (failure/mismatch is never concluded as "device gone")
-- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryLink\state.json`), and used as an automatic fallback when discovery returns no target. A settings button opens the device's root page (`/` only; `/ota` is never used)
+- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryLink\state.json`), and used as an automatic fallback when discovery returns no target. **Open device settings page** opens the device's root page (`/` only; `/ota` is never used)
 - Post-FW settings-name notice: when the firmware version changed and the settings name was empty or changed, a recovery notice is sent once
 - Battery: reads only the first 256 bytes of the device root page `/`, extracting `window.__SOC` (integer validated 0–100) and `window.__VER` independently; battery still shown when the version marker is missing
   - If the fixed URL is absent from the first 256 bytes, the app also recognizes a complete integer battery assignment (0–100) paired with a valid `window.__MDNS` assignment (including an empty string). No firmware version is required.
