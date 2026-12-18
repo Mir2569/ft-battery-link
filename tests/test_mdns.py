@@ -23,7 +23,7 @@ def fake_dns(monkeypatch):
 
 
 def test_mdns_full_name_short_appends_once():
-    # 実機の実測短名 "nareface" は .local を一度だけ補う
+    # 短名 "nareface" は .local を一度だけ補う
     assert mdns.mdns_full_name("nareface") == "nareface.local"
     assert mdns.mdns_full_name(" nareface ") == "nareface.local"
     assert mdns.mdns_full_name("NareFace") == "nareface.local"

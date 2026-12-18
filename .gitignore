@@ -1,6 +1,6 @@
-# ローカル指示書・作業ログ（公開リポジトリに含めない）
-DEVELOPMENT.local.md
-WORKLOG.local.md
+# ローカル指示書・作業ログ・参考資料（公開リポジトリに含めない）
+*.local.md
+reference.local/
 
 # 仮想環境・ビルド中間物
 .venv/

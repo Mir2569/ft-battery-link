@@ -52,6 +52,10 @@ Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Type: files; Name: "{userprograms}\FT Battery Link.lnk"; Check: RemoveMenu
 Type: files; Name: "{userdesktop}\FT Battery Link.lnk"; Check: RemoveDesktop
 
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\lib\pystray\__pycache__"
+Type: filesandordirs; Name: "{app}\lib\pystray\_util\__pycache__"
+
 [Icons]
 Name: "{userprograms}\FT Battery Link"; Filename: "{app}\{#AppExe}"; Check: AddMenu
 Name: "{userdesktop}\FT Battery Link"; Filename: "{app}\{#AppExe}"; Check: AddDesktop
