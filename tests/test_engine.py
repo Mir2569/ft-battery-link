@@ -240,3 +240,40 @@ def test_detect_and_ip_change():
     clock.advance(30)
     m.tick(clock.t)
     assert seen[-1] == "192.168.0.8"
+
+
+def test_detect_not_called_before_fetch_interval_and_retains_on_temp_none():
+    clock = FakeClock()
+    detect_calls = 0
+    results = iter(["cam.local", None])
+
+    def detect_fn():
+        nonlocal detect_calls
+        detect_calls += 1
+        return next(results)
+
+    m = BatteryMonitor(
+        host="",
+        detect_fn=detect_fn,
+        fetch_fn=lambda h, p: PAGE,
+        clock=clock,
+        fetch_interval=30,
+        expire_seconds=75,
+        mdns_resolve=lambda _: None,
+    )
+    first = m.tick(clock.t)
+    assert first.state == STATE_OK and first.soc == 99
+    assert detect_calls == 1
+
+    # fetch_interval 未到達の毎秒 tick では detect_fn を呼ばない
+    for _ in range(10):
+        clock.advance(1)
+        snap = m.tick(clock.t)
+        assert snap.state == STATE_OK and snap.soc == 99
+    assert detect_calls == 1
+
+    # 30秒後の検出失敗時は保持値を維持したまま STATE_FAILED
+    clock.advance(20)
+    failed = m.tick(clock.t)
+    assert detect_calls == 2
+    assert failed.state == STATE_FAILED and failed.soc == 99

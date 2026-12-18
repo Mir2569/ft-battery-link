@@ -165,74 +165,85 @@ class BatteryMonitor:
             return None
 
     def _tick_locked(self, now: float) -> BatterySnapshot:
+        due = self._last_fetch is None or now - self._last_fetch >= self.fetch_interval
+        if not due:
+            if self._last_success is None and self._last_error is None:
+                return BatterySnapshot(
+                    None, None, self._last_success, STATE_UNSET, verified_ip=self._verified_ip
+                )
+            return self._snapshot(now, None, False)
+
+        self._last_fetch = now
         host = self._current_host()
         if host is None:
-            return BatterySnapshot(None, None, self._last_success, STATE_UNSET,
-                                   verified_ip=self._verified_ip)
+            if self._last_success is not None:
+                self._last_error = "接続先を検出できません"
+                return self._snapshot(now, None, False)
+            return BatterySnapshot(
+                None, None, None, STATE_UNSET, verified_ip=self._verified_ip
+            )
 
-        if self._last_fetch is None or now - self._last_fetch >= self.fetch_interval:
-            self._last_fetch = now
-            try:
-                result = self._fetch_fn(host, self._port)
-                if isinstance(result, tuple):
-                    data, connected_ip = result
+        try:
+            result = self._fetch_fn(host, self._port)
+            if isinstance(result, tuple):
+                data, connected_ip = result
+            else:
+                data, connected_ip = result, None
+            # 実際に接続したIP（fetch側が解決したLAN内IPv4）を優先する
+            connected_ip = connected_ip or self._ip_literal(host)
+            soc, ver, mdns = extract(data)
+
+            if soc is None:
+                # 残量マーカー欠落・範囲外は失敗サンプル扱い。
+                # 最後の値・成功時刻・MDNS状態は更新しない（消失の断定しない）
+                self._last_error = "残量未取得（マーカー欠落・範囲外。消失は断定しません）"
+                return self._snapshot(now, None, False)
+
+            self._soc = soc
+            self._version = ver
+            self._mdns_name = mdns
+            self._last_success = now
+            self._success_wall = datetime.now()
+            self._last_error = None
+
+            # MDNS設定名の名前解決とIP一致状態（別々に記録）
+            if mdns:
+                resolved = self._mdns_resolve(mdns)
+                self._resolved_ip = resolved
+                self._resolve_failed = resolved is None
+                if resolved and connected_ip:
+                    self._ip_match = IP_MATCH if resolved == connected_ip else IP_MISMATCH
                 else:
-                    data, connected_ip = result, None
-                # 実際に接続したIP（fetch側が解決したLAN内IPv4）を優先する
-                connected_ip = connected_ip or self._ip_literal(host)
-                soc, ver, mdns = extract(data)
-
-                if soc is None:
-                    # 残量マーカー欠落・範囲外は失敗サンプル扱い。
-                    # 最後の値・成功時刻・MDNS状態は更新しない（消失の断定しない）
-                    self._last_error = "残量未取得（マーカー欠落・範囲外。消失は断定しません）"
-                    return self._snapshot(now, None, False)
-
-                self._soc = soc
-                self._version = ver
-                self._mdns_name = mdns
-                self._last_success = now
-                self._success_wall = datetime.now()
-                self._last_error = None
-
-                # MDNS設定名の名前解決とIP一致状態（別々に記録）
-                if mdns:
-                    resolved = self._mdns_resolve(mdns)
-                    self._resolved_ip = resolved
-                    self._resolve_failed = resolved is None
-                    if resolved and connected_ip:
-                        self._ip_match = IP_MATCH if resolved == connected_ip else IP_MISMATCH
-                    else:
-                        self._ip_match = IP_UNKNOWN
-                else:
-                    self._resolved_ip = None
-                    self._resolve_failed = False
                     self._ip_match = IP_UNKNOWN
+            else:
+                self._resolved_ip = None
+                self._resolve_failed = False
+                self._ip_match = IP_UNKNOWN
 
-                # 検証済み最終IP: 残量抽出成功時の接続先IPのみローカル記憶
-                if is_lan_ip_literal(connected_ip):
-                    self._verified_ip = connected_ip
-                    if self._save_verified is not None:
-                        try:
-                            self._save_verified(connected_ip)
-                        except (OSError, ValueError):
-                            pass  # 不正値は記憶しない（表示・フォールバックは継続）
+            # 検証済み最終IP: 残量抽出成功時の接続先IPのみローカル記憶
+            if is_lan_ip_literal(connected_ip):
+                self._verified_ip = connected_ip
+                if self._save_verified is not None:
+                    try:
+                        self._save_verified(connected_ip)
+                    except (OSError, ValueError):
+                        pass  # 不正値は記憶しない（表示・フォールバックは継続）
 
-                alert = False
-                if self.settings_notifier is not None:
-                    alert = self.settings_notifier.on_sample(ver, mdns)
-                level = None
-                if self.notifier is not None:
-                    level = self.notifier.on_sample(soc)
-                return self._snapshot(now, level, alert)
-            except FetchError as exc:
-                self._last_error = str(exc)
-                # 最後の値は失効まで保持。失敗を「消失」と断定しない
-                if self._last_success is None:
-                    return BatterySnapshot(
-                        None, None, None, STATE_FAILED, str(exc),
-                        verified_ip=self._verified_ip,
-                    )
+            alert = False
+            if self.settings_notifier is not None:
+                alert = self.settings_notifier.on_sample(ver, mdns)
+            level = None
+            if self.notifier is not None:
+                level = self.notifier.on_sample(soc)
+            return self._snapshot(now, level, alert)
+        except FetchError as exc:
+            self._last_error = str(exc)
+            # 最後の値は失効まで保持。失敗を「消失」と断定しない
+            if self._last_success is None:
+                return BatterySnapshot(
+                    None, None, None, STATE_FAILED, str(exc),
+                    verified_ip=self._verified_ip,
+                )
 
         return self._snapshot(now, None, False)
 

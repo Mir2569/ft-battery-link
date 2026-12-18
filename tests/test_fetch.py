@@ -184,3 +184,82 @@ def test_fetch_prefix_connection_error(fake_dns, monkeypatch):
     monkeypatch.setattr(fetch.http.client, "HTTPConnection", refusing)
     with pytest.raises(fetch.FetchError):
         fetch.fetch_prefix("cam.local", 80)
+
+
+def _serve_once(raw_response: bytes, delay_chunks: list[tuple[bytes, float]] | None = None):
+    import threading
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+    received: list[bytes] = []
+
+    def handle():
+        conn, _ = srv.accept()
+        try:
+            conn.settimeout(2.0)
+            received.append(conn.recv(4096))
+            if delay_chunks is not None:
+                for chunk, wait in delay_chunks:
+                    if wait:
+                        import time
+                        time.sleep(wait)
+                    conn.sendall(chunk)
+            else:
+                conn.sendall(raw_response)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+            srv.close()
+
+    t = threading.Thread(target=handle, daemon=True)
+    t.start()
+    return port, received, t
+
+
+def test_fetch_rejects_negative_chunk_and_enforces_deadline_and_close(monkeypatch):
+    def patch_loopback(target_port: int):
+        monkeypatch.setattr(fetch, "resolve_lan_ip", lambda _h: "127.0.0.1")
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda host, port, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", target_port))],
+        )
+
+    # 1. 負の chunk サイズ (-1\r\n) で256B上限を超えず拒否
+    neg_chunk_resp = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        b"-1\r\n" + (b"A" * 50000) + b"\r\n0\r\n\r\n"
+    )
+    port1, req1, t1 = _serve_once(neg_chunk_resp)
+    patch_loopback(port1)
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("cam.local", port1, timeout=1.0, require_marker=False)
+    t1.join(timeout=2.0)
+    assert b"Connection: close\r\n" in req1[0]
+
+    # 2. 無限 100 Continue 応答を拒否
+    cont_resp = b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\nwindow.__SOC=50;"
+    port2, _, t2 = _serve_once(cont_resp)
+    patch_loopback(port2)
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("cam.local", port2, timeout=1.0, require_marker=False)
+    t2.join(timeout=2.0)
+
+    # 3. 低速トリクル応答が全体デッドラインで打ち切られる
+    port3, _, t3 = _serve_once(
+        b"",
+        delay_chunks=[
+            (b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n", 0.0),
+            (b"w", 0.12),
+            (b"i", 0.12),
+            (b"n", 0.12),
+            (b"d", 0.12),
+        ],
+    )
+    patch_loopback(port3)
+    with pytest.raises(fetch.FetchError):
+        fetch.fetch_prefix("cam.local", port3, timeout=0.25, require_marker=False)
+    t3.join(timeout=2.0)

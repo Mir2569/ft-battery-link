@@ -208,13 +208,16 @@ def test_origin_policy_and_options_preflight():
             )
             assert st_opt == 204 and body_opt == b""
             assert hdrs_opt.get("access-control-allow-origin") == good_origin
-            assert hdrs_opt.get("access-control-allow-private-network") == "true"
+            if good_origin == "null":
+                assert "access-control-allow-private-network" not in hdrs_opt
+            else:
+                assert hdrs_opt.get("access-control-allow-private-network") == "true"
         assert srv.status(now[0]) == HTTP_WAITING
 
         st_get, hdrs_get, body_get = _request(port, "GET", "/ft", host=host, origin="null")
         assert st_get == 200 and body_get == b"64"
         assert hdrs_get.get("access-control-allow-origin") == "null"
-        assert hdrs_get.get("access-control-allow-private-network") == "true"
+        assert "access-control-allow-private-network" not in hdrs_get
         assert srv.status(now[0]) == HTTP_ACTIVE
     finally:
         srv.stop()
@@ -414,7 +417,10 @@ def test_icon_endpoint_security_cors_and_missing_fallback():
             )
             assert st_opt == 204 and body_opt == b""
             assert hdrs_opt.get("access-control-allow-origin") == good_origin
-            assert hdrs_opt.get("access-control-allow-private-network") == "true"
+            if good_origin == "null":
+                assert "access-control-allow-private-network" not in hdrs_opt
+            else:
+                assert hdrs_opt.get("access-control-allow-private-network") == "true"
 
             st_get, hdrs_get, body_get = _request(
                 port, "GET", LOCAL_HTTP_ICON_PATH, host=host, origin=good_origin
@@ -422,7 +428,10 @@ def test_icon_endpoint_security_cors_and_missing_fallback():
             assert st_get == 200 and body_get.startswith(PNG_SIGNATURE)
             assert hdrs_get.get("content-type") == "image/png"
             assert hdrs_get.get("access-control-allow-origin") == good_origin
-            assert hdrs_get.get("access-control-allow-private-network") == "true"
+            if good_origin == "null":
+                assert "access-control-allow-private-network" not in hdrs_get
+            else:
+                assert hdrs_get.get("access-control-allow-private-network") == "true"
         assert srv.status(now[0]) == HTTP_WAITING
     finally:
         srv.stop()
@@ -444,3 +453,100 @@ def test_icon_endpoint_security_cors_and_missing_fallback():
             assert st_ft == 200 and body_ft == b"80"
         finally:
             broken_srv.stop()
+
+
+def test_http_hardening_keepalive_trace_headers_provider_and_lifecycle():
+    with pytest.raises(ValueError):
+        LocalBatteryServer(host="0.0.0.0", port=0)
+
+    def failing_provider():
+        raise RuntimeError("boom")
+
+    srv = LocalBatteryServer(failing_provider, port=0)
+    assert srv.start() is True
+    try:
+        port = srv.bound_port
+        assert port is not None
+        host = f"127.0.0.1:{port}"
+
+        # provider 例外時は 200 null を返しハンドラが落ちない
+        st, hdrs, body = _request(port, "GET", "/ft", host=host)
+        assert st == 200 and body == b"null"
+        assert hdrs.get("server") == "ft-battery-link"
+        assert hdrs.get("connection") == "close"
+
+        # ボディ付き POST /ft で 405 + Connection: close を返し後続スモークリクエストを実行させない
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(2.0)
+        sock.connect(("127.0.0.1", port))
+        try:
+            smuggled = f"GET /ft HTTP/1.1\r\nHost: {host}\r\n\r\n".encode("ascii")
+            req = (
+                f"POST /ft HTTP/1.1\r\nHost: {host}\r\n"
+                f"Content-Length: {len(smuggled)}\r\n\r\n"
+            ).encode("ascii") + smuggled
+            sock.sendall(req)
+            raw = b""
+            while True:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                raw += chunk
+        finally:
+            sock.close()
+        assert raw.startswith(b"HTTP/1.1 405")
+        assert b"200 OK" not in raw
+
+        # TRACE は Host/Origin 検証を通り、正当ヘッダでも HTML 501 ではなく空 405 になる
+        st_bad, _, body_bad = _request(port, "TRACE", "/ft", host=f"evil:{port}")
+        assert st_bad == 403 and body_bad == b""
+        st_trace, hdrs_trace, body_trace = _request(port, "TRACE", "/ft", host=host)
+        assert st_trace == 405 and body_trace == b""
+        assert hdrs_trace.get("server") == "ft-battery-link"
+
+        # 重複 Host / 重複 Origin を拒否
+        sock2 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock2.settimeout(2.0)
+        sock2.connect(("127.0.0.1", port))
+        try:
+            sock2.sendall(
+                f"GET /ft HTTP/1.1\r\nHost: {host}\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii")
+            )
+            assert sock2.recv(1024).startswith(b"HTTP/1.1 403")
+        finally:
+            sock2.close()
+
+        sock3 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock3.settimeout(2.0)
+        sock3.connect(("127.0.0.1", port))
+        try:
+            sock3.sendall(
+                f"GET /ft HTTP/1.1\r\nHost: {host}\r\nOrigin: http://127.0.0.1:3000\r\nOrigin: http://127.0.0.1:3000\r\nConnection: close\r\n\r\n".encode("ascii")
+            )
+            assert sock3.recv(1024).startswith(b"HTTP/1.1 403")
+        finally:
+            sock3.close()
+    finally:
+        srv.stop()
+
+    # 並行 start / stop でも状態不整合や例外を起こさない
+    race_srv = LocalBatteryServer(lambda: 50, port=0)
+    errors: list[Exception] = []
+
+    def worker(op: str) -> None:
+        try:
+            if op == "start":
+                race_srv.start()
+            else:
+                race_srv.stop()
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=("start" if i % 2 == 0 else "stop",)) for i in range(10)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5.0)
+    race_srv.stop()
+    assert errors == []
+    assert race_srv.running is False
