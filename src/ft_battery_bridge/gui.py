@@ -1584,14 +1584,11 @@ class App:
                 self._soc_sub_label.config(text="")
             if self._tray is not None and getattr(self._tray, "visible", False):
                 self._tray.title = self._tray_title(lang, self._tray_soc)
-            if getattr(self, "_last_fw_result", None) is not None:
-                self._apply_fw_result(lang, self._last_fw_result)
             self._schedule_sync_scrollregion()
         else:
             # テスト用の最小モック互換
             self.battery_label.config(text=t(lang, "battery"))
-            if getattr(self, "_last_fw_result", None) is not None:
-                self._apply_fw_result(lang, self._last_fw_result)
+        self._apply_fw_result(self._last_fw_result)
 
     def toggle_language(self) -> None:
         self.settings.language = "en" if self.settings.language == "ja" else "ja"
@@ -1874,17 +1871,22 @@ class App:
                             self._fw_pending.discard(latest)
                             if ok:
                                 self._fw_notified = latest
-            self._post(lambda: self._apply_fw_result(lang, result))
+            self._post(lambda: self._apply_fw_result(result))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _apply_fw_result(self, lang: str, result) -> None:
+    def _apply_fw_result(self, result) -> None:
+        # 確認中の言語切替にも追従するため、描画時点の言語を使う。
+        lang = self.settings.language
         self._last_fw_result = result
         with self._snap_lock:
             snap = self._snapshot
         current = snap.version if snap else None
         self.fw_current.config(text=t(lang, "fw_current") + ": " + (current or "-"))
-        if result.state == STATE_VERIFIED:
+        if result is None:
+            self.fw_latest.config(text=t(lang, "fw_latest") + ": -")
+            self.fw_verified.config(text=t(lang, "fw_verified_at") + ": -")
+        elif result.state == STATE_VERIFIED:
             self.fw_latest.config(text=t(lang, "fw_latest") + ": " + (result.latest or "-"))
             self.fw_verified.config(text=t(lang, "fw_verified_at") + ": " + (result.verified_at or "-"))
         else:
