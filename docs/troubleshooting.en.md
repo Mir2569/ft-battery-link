@@ -14,7 +14,7 @@
 - Battery shows "--%" / data expired → device powered off or network failure. The app never concludes "device gone"; it recovers automatically on successful communication
 - "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
 - No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
-- FW shows "Cannot verify (...)" → no source-verified information exists (no official machine-readable latest-version source confirmed), or the verification entry is stale/unrecognized. This is correct behavior per spec; unverified versions are never treated as latest
+- If the firmware version shows `-`, the device version is unavailable. Battery readings can still appear. If a link fails to open, check your default browser.
 - "Local HTTP: port conflict" → another process is using `127.0.0.1:42137`. Stop that process and click Save settings again (normal battery polling and notifications continue)
 
 ## Settings and diagnostics

@@ -6,7 +6,7 @@ NareFace（ナレトラ）の電池残量とファームウェア版を表示し
 
 **Windows 10/11 x64 専用・Python 不要**。個人開発の非公式アプリで、NareMotion / XSOverlay / Valve の承認・支援は受けていません。
 
-[機能と設定](docs/features.md) ｜ [構成・ビルド](docs/structure.md) ｜ [トラブルシューティング](docs/troubleshooting.md)
+[機能と設定](docs/features.md) ｜ [構成・ビルド](docs/structure.md) ｜ [トラブルシューティング](docs/troubleshooting.md) ｜ [NareFace 公式オンラインマニュアル](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
 
 ## 画面イメージ（参考）
 

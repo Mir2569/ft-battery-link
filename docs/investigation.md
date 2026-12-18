@@ -32,7 +32,7 @@ SendNotification の jsonData 全フィールド（原文表より）: title, co
 
 ### 保留判定
 
-ローカルパッチ経路は §2（Steam規約）により許可不明→**手首表示の実装と公開は保留**。他の工程（残量取得・通知・FW確認・GUI）は公式APIで許可確認済みため継続。
+ローカルパッチ経路は §2（Steam規約）により許可不明→**手首表示の実装と公開は保留**。残量と現在のFW版は機器から読み取り、通知にはXSOverlayの公式APIを使用する。最新版の入手先は公式Discordを案内する。
 
 ### 問い合わせ文（作成のみ・未送信）
 
@@ -63,7 +63,7 @@ English:
 - FW更新手順動画: https://www.youtube.com/watch?v=OuNxaEXJcgg
 - 商標・利用条件・著作権の明示文はページ内で確認できなかった。
 - **最新版FWを機械可読で公開する公式API・公開ページは確認できない**（Discord先行告知のみ）。
-- **判断**: 出典確認済みレジストリ（`src/ft_battery_link/data/fw_registry.json`）は公式根拠がないため**空で維持**し、アプリは「確認できません」を表示する。公式根拠なしに特定の版を最新版として登録しない。
+- **判断**: [公式更新ガイド](https://angry-omelet-2c9.notion.site/3fb0cdbfcda680a7bbe3ecabc8a1f2ea) が配布先として案内する[公式Discord](https://discord.gg/yKf9C8JRHh)とガイドへのリンクを表示する。記載例の版番号から最新版を推定しない。
 
 ### Baballonia（Project-Babble/Baballonia）
 

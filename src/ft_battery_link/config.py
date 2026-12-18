@@ -75,12 +75,9 @@ class Settings:
     expire_seconds: int = 75
     xsoverlay_ws_url: str = DEFAULT_XSOVERLAY_WS_URL
     wrist_battery_display: bool = False  # 公式API未確認のため保留
-    fw_auto_check: bool = False  # 任意の24時間ごと確認（既定OFF）
-    fw_check_interval_hours: int = 24
     auto_start: bool = False  # 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU実行）
     auto_start_minimized: bool = False  # 自動起動時に最小化状態（タスクトレイのみ）で起動
     local_http_enabled: bool = False  # 互換ローカルHTTP提供（127.0.0.1:42137・既定OFF）
-    fw_registry_path: str = ""  # 空なら同梱レジストリを使用
     theme: str = "system"  # "system" | "dark" | "light"
 
     def validated(self) -> "Settings":
@@ -95,13 +92,12 @@ class Settings:
             s["language"] = d.language
         if s["theme"] not in VALID_THEMES:
             s["theme"] = d.theme
-        for key in ("device_host", "baballonia_settings_path", "fw_registry_path"):
+        for key in ("device_host", "baballonia_settings_path"):
             if not isinstance(s[key], str):
                 s[key] = getattr(d, key)
         for key in (
             "use_baballonia_detection",
             "wrist_battery_display",
-            "fw_auto_check",
             "auto_start",
             "auto_start_minimized",
             "local_http_enabled",
@@ -131,7 +127,6 @@ class Settings:
             ("fetch_interval_seconds", 5),
             ("display_interval_seconds", 5),
             ("expire_seconds", 30),
-            ("fw_check_interval_hours", 1),
         ):
             if not strict_int(s[key], lo, 24 * 365):
                 s[key] = getattr(d, key)

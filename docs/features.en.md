@@ -10,22 +10,21 @@
 - Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
 - When **Auto-start (optional)** is enabled on the Settings tab, you can also enable **Start minimized to system tray on auto-start** (registers HKCU Run with `--minimized` so sign-in starts hidden in the system tray when tray support is available, falling back to showing the window if the tray is unavailable or fails to initialize)
 
-Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. Close the window to exit preview.
+Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. The two firmware buttons still open external sites in your browser. Close the window to exit preview.
 
 ## Features
 
 - Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). JSON files up to 1 MiB are parsed locally. Full settings and credentials are never stored. Video is never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
 - Manual target: LAN IP or hostname (takes priority over auto-discovery; loopback is rejected as a target)
 - MDNS settings name: shows `window.__MDNS` from the device page (missing marker vs empty name are distinguished). Short names (e.g. `nareface`) get `.local` appended exactly once for the standard mDNS form; names already ending in `.local` are not double-appended. Resolution result and IP-match status are shown separately (failure/mismatch is never concluded as "device gone")
-- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryLink\state.json`), and used as an automatic fallback when discovery returns no target. A settings button opens the device's root page (`/` only; `/ota` is never used)
+- Verified IP: the IP where battery retrieval succeeded is remembered locally only (`%APPDATA%\FTBatteryLink\state.json`), and used as an automatic fallback when discovery returns no target. **Open device settings page** opens the device's root page (`/` only; `/ota` is never used)
 - Post-FW settings-name notice: when the firmware version changed and the settings name was empty or changed, a recovery notice is sent once
 - Battery: reads only the first 256 bytes of the device root page `/`, extracting `window.__SOC` (integer validated 0–100) and `window.__VER` independently; battery still shown when the version marker is missing
   - If the fixed URL is absent from the first 256 bytes, the app also recognizes a complete integer battery assignment (0–100) paired with a valid `window.__MDNS` assignment (including an empty string). No firmware version is required.
   - If the battery digits end at byte 256, the app skips that reading for display and notifications because more digits may follow.
 - Continuous sampling: fetch every 30s, display refresh every 15s, data expires after 75s (polling, display updates, and expiry continue regardless of XSOverlay state; only notifications pause while XSOverlay is stopped)
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart. `SendNotification` attaches the original app icon (`useBase64Icon`, falling back safely to no icon if loading fails)
-- Firmware check: current version, verified latest version, verified date, manual check, optional check every 24h (default OFF). Only source-verified entries are treated as latest; otherwise "Cannot verify"
-  - Switching languages immediately updates all three firmware labels, even before the first check. Pending results appear in the newly selected language.
+- Firmware shows the version reported by the device. Select **Open official Discord** for the latest release or **Open update guide** for instructions. The app does not check for updates or install firmware.
 - JA/EN GUI: system-following/dark/light theme switching, large color-coded battery percentage & custom threshold-marked battery gauge, connection/XSOverlay/wrist-display status, last update, Overview/Settings tabs with enlarged active tab header, FW fields, threshold editing, connection/notification tests, settings save, diagnostics, and original face+battery window/tray/EXE icons
 - Local HTTP compat (optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`, and serves the original app icon PNG on `GET /icon.png` (accessing `/icon.png` never triggers device fetches/notifications or alters `HTTP_ACTIVE` state). Never includes IP, settings, firmware version, or credentials. Does not add a wrist entry on its own
 - Tray resident, single-instance guard, optional auto-start (default OFF, with an option to start minimized to the system tray)
