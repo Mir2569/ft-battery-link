@@ -49,6 +49,28 @@ def test_render_tray_icon_states_and_colors(soc):
         assert top_border[0] > 180 and top_border[2] > 180
 
 
+def test_load_app_icon_png_and_base64(tmp_path):
+    png_path = icons.asset_path("app_icon.png")
+    expected_bytes = png_path.read_bytes()
+    assert icons.load_app_icon_png() == expected_bytes
+    b64 = icons.load_app_icon_base64()
+    assert isinstance(b64, str)
+    assert not b64.startswith("data:")
+    assert "\n" not in b64 and "\r" not in b64
+    import base64
+
+    assert base64.b64decode(b64) == expected_bytes
+
+    missing = tmp_path / "missing.png"
+    assert icons.load_app_icon_png(missing) is None
+    assert icons.load_app_icon_base64(missing) is None
+
+    invalid = tmp_path / "bad.png"
+    invalid.write_bytes(b"not a png")
+    assert icons.load_app_icon_png(invalid) is None
+    assert icons.load_app_icon_base64(invalid) is None
+
+
 def test_icon_assets_and_spec_configured():
     ico_path = icons.asset_path("app_icon.ico")
     png_path = icons.asset_path("app_icon.png")
