@@ -304,10 +304,29 @@ def test_gui_save_auto_start_minimized_and_rollback(monkeypatch):
     assert loaded.auto_start is True and loaded.auto_start_minimized is True
 
     monkeypatch.setattr(auto_start, "enable", lambda *, minimized=False: False)
+    app.settings = config.Settings()
     gui.App.save(app)
     assert app.settings.auto_start is False
     app.auto_start_var.set.assert_called_with(False)
     app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
+
+    # 既に自動起動が有効な状態で --minimized 有効化に失敗した場合、auto_start は維持して minimized のみ戻す
+    app.settings = config.Settings(auto_start=True, auto_start_minimized=False)
+    app.auto_start_var.get.return_value = True
+    app.auto_start_minimized_var.get.return_value = True
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    gui.App.save(app)
+    assert app.settings.auto_start is True
+    assert app.settings.auto_start_minimized is False
+
+    # disable() 失敗時は auto_start=True へ戻す
+    app.settings = config.Settings(auto_start=True, auto_start_minimized=True)
+    app.auto_start_var.get.return_value = False
+    app.auto_start_minimized_var.get.return_value = False
+    monkeypatch.setattr(auto_start, "disable", lambda: False)
+    gui.App.save(app)
+    assert app.settings.auto_start is True
+    assert app.settings.auto_start_minimized is True
 
 
 def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch):

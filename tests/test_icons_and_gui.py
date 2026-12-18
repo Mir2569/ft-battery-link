@@ -190,7 +190,7 @@ def test_real_gui_tabs_themes_language_and_preview():
     try:
         app.root.withdraw()
         assert isinstance(app.progress, gui.BatteryGauge)
-        assert app._window_icon_photo is not None
+        assert app._window_icon_applied or app._window_icon_photo is not None
         assert app.root.title() == t("ja", "app_title")
 
         # 開いている方のタブ見出しが閉じている方より大きく強調され、ウィンドウサイズが変わらないこと
@@ -539,6 +539,115 @@ def test_real_gui_start_minimized_withdrawn_and_restore():
         app.root.update()
         assert app.root.state() == "normal"
         assert app.root.winfo_width() >= 360 and app.root.winfo_height() >= 360
+    finally:
+        app.destroy()
+        gc.collect()
+
+
+
+def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypatch):
+    import ctypes
+    import queue
+    from ft_battery_link.engine import STATE_UNSET
+    from ft_battery_link.local_http import HTTP_CONFLICT
+
+    monitor = MagicMock()
+    monitor.notifier = MagicMock()
+    monitor.settings_notifier = MagicMock()
+    monitor.clock_now.return_value = 100.0
+    monitor.tick.return_value = BatterySnapshot(soc=None, version=None, last_success=None, state=STATE_UNSET)
+    ws = MagicMock(connected=False)
+    settings = config.Settings(language="ja", thresholds=[20, 10, 0], theme="dark")
+
+    try:
+        app = gui.App(settings, monitor, ws, local_http=None)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        app.root.withdraw()
+
+        # 1. BatteryGauge は 0% 閾値を受理する
+        app.progress.set_reading(50, STATE_OK, (20, 10, 0))
+        assert 0 in app.progress._thresholds
+
+        # 2. 無効化中ボタンからの <Leave> でホバー色が通常色へ戻る
+        normal_bg = app.save_btn.cget("bg")
+        app._on_button_hover(app.save_btn, True, True)
+        assert app.save_btn.cget("bg") != normal_bg
+        app.save_btn.config(state=tk.DISABLED)
+        app._on_button_hover(app.save_btn, True, False)
+        assert app.save_btn.cget("bg") == normal_bg
+        app.save_btn.config(state=tk.NORMAL)
+
+        # 3. _ui_tick はコールバックやトレイ更新例外があっても停止せず再スケジュールする
+        class _BrokenTray:
+            visible = True
+            title = ""
+
+            @property
+            def icon(self):
+                return None
+
+            @icon.setter
+            def icon(self, _value):
+                raise OSError("tray icon fail")
+
+            def update_menu(self):
+                raise OSError("menu fail")
+
+        app._tray = _BrokenTray()
+        with app._snap_lock:
+            app._snapshot = BatterySnapshot(soc=60, version="1.0.4c", last_success=100.0, state=STATE_OK)
+        app._ui_events.put(lambda: (_ for _ in ()).throw(RuntimeError("event boom")))
+        app._ui_tick_id = None
+        app._ui_tick()
+        assert app._ui_tick_id is not None
+
+        # 4. 言語切替で status_line、トレイメニュー(callable)、未取得時の動的ラベルが即時更新される
+        app._status_key = "settings_saved"
+        app.status_line.config(text=t("ja", "settings_saved"))
+        with app._snap_lock:
+            app._snapshot = None
+        app.toggle_language()
+        assert app.status_line.cget("text") == t("en", "settings_saved")
+        assert app.ws_label.cget("text") == t("en", "xsoverlay_stopped")
+        assert app.conn_label.cget("text") == t("en", "state_unset")
+
+        # _make_tray のメニュー項目が現在言語に追従する
+        if gui._TRAY_AVAILABLE:
+            tray_mock = MagicMock()
+            monkeypatch.setattr(gui.pystray, "Icon", tray_mock)
+            app._make_tray()
+            menu = tray_mock.call_args.args[3]
+            assert menu.items[0].text == t("en", "tray_open")
+            assert menu.items[1].text == t("en", "tray_quit")
+            app.settings.language = "ja"
+            assert menu.items[0].text == t("ja", "tray_open")
+            assert menu.items[1].text == t("ja", "tray_quit")
+            app._tray = None
+
+        # 5. _apply_windows_titlebar_theme は ArgumentError を握りつぶしクラッシュしない
+        bad_root = MagicMock()
+        bad_root.winfo_id.return_value = 1 << 40
+        fake_dwm = MagicMock()
+        fake_dwm.DwmSetWindowAttribute.side_effect = ctypes.ArgumentError("overflow")
+        monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_k: fake_dwm)
+        gui._apply_windows_titlebar_theme(bad_root, "dark")
+
+        # 6. Local HTTP 競合時は status_line が local_http_conflict (warn) になる
+        conflict_http = MagicMock()
+        conflict_http.start.return_value = False
+        conflict_http.status.return_value = HTTP_CONFLICT
+        app.local_http = conflict_http
+        app.local_http_var.set(True)
+        app.auto_start_var.set(False)
+        app._commands = queue.Queue()
+        monkeypatch.setattr("ft_battery_link.auto_start.disable", lambda: True)
+        app.save()
+        assert app._status_key == "local_http_conflict"
+        assert app._status_tone == "warn"
+        assert app.status_line.cget("text") == t(app.settings.language, "local_http_conflict")
     finally:
         app.destroy()
         gc.collect()

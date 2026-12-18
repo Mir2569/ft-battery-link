@@ -261,6 +261,7 @@ class LocalBatteryServer:
         self._lifecycle_lock = threading.Lock()
         self._server: _LoopbackHTTPServer | None = None
         self._thread: threading.Thread | None = None
+        self._stop_thread: threading.Thread | None = None
         self._running = False
         self._conflict = False
         self._bound_port: int | None = None
@@ -306,6 +307,10 @@ class LocalBatteryServer:
 
     def start(self) -> bool:
         """サーバーを起動する。既に起動中なら True、ポート競合時は False。"""
+        with self._lock:
+            pending_stop = self._stop_thread
+        if pending_stop is not None and pending_stop.is_alive():
+            pending_stop.join(timeout=2.5)
         with self._lifecycle_lock:
             with self._lock:
                 if self._running and self._server is not None:
@@ -358,6 +363,18 @@ class LocalBatteryServer:
                     pass
             if thread is not None:
                 thread.join(timeout=2.0)
+
+    def stop_async(self) -> None:
+        """GUI スレッドをブロックせずにサーバーを停止する。"""
+        with self._lock:
+            self._running = False
+            self._conflict = False
+            self._bound_port = None
+            self._last_read = None
+        t = threading.Thread(target=self.stop, daemon=True)
+        with self._lock:
+            self._stop_thread = t
+        t.start()
 
     def status(self, now: float | None = None) -> str:
         """disabled / waiting / active / conflict のいずれかを返す。"""
