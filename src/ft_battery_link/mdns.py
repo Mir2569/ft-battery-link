@@ -19,8 +19,8 @@ _LABEL_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 def mdns_full_name(name: str) -> str:
     """mDNS 完全名を返す。不正名は "" を返す（解決しない）。
 
-    実測（2026-12-17）で機器の window.__MDNS は "nareface" のような短名
-    （.local 無し）。mDNS の標準形として .local を一度だけ補う。
+    機器の window.__MDNS がホスト短名（.local 無し）で現れる場合、
+    mDNS の標準形として .local を一度だけ補う。
     既に .local で終わる名前は二重付加しない（"nareface.local.local" を作らない）。
     末尾ドットは除去する（"nareface.local." → "nareface.local"）。
     """

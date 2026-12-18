@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -72,6 +75,74 @@ jobs:
             } finally {
               if (!$setup.HasExited) { $setup.Kill($true) }
             }
+          }
+      - name: Smoke test portable EXE (--preview)
+        shell: pwsh
+        run: |
+          $portableDir = Join-Path $env:TEMP "ft-battery-link-ci-portable"
+          if (Test-Path $portableDir) { Remove-Item $portableDir -Recurse -Force }
+          Expand-Archive -Path .\dist\FT-Battery-Link-Portable.zip -DestinationPath $portableDir -Force
+          try {
+            $exe = Join-Path $portableDir "ft-battery-link.exe"
+            $proc = Start-Process -FilePath $exe -ArgumentList "--preview" -PassThru
+            try {
+              Start-Sleep -Seconds 3
+              if ($proc.HasExited) {
+                throw "Portable EXE exited unexpectedly with code $($proc.ExitCode)"
+              }
+              $null = $proc.CloseMainWindow()
+              if (!$proc.WaitForExit(5000)) { $proc.Kill($true) }
+            } finally {
+              if (!$proc.HasExited) { $proc.Kill($true) }
+            }
+            if (Test-Path (Join-Path $portableDir "lib\pystray\__pycache__")) {
+              throw "Unexpected __pycache__ generated in portable lib/pystray"
+            }
+          } finally {
+            Remove-Item $portableDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - name: Verify silent install, launch, and clean uninstall
+        shell: pwsh
+        run: |
+          $instDir = Join-Path $env:TEMP "ft-battery-link-ci-install"
+          if (Test-Path $instDir) { Remove-Item $instDir -Recurse -Force }
+          $install = Start-Process -FilePath .\dist\FT-Battery-Link-Setup.exe -ArgumentList "/VERYSILENT", "/NORESTART", "/DIR=`"$instDir`"" -Wait -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "Silent install failed with code $($install.ExitCode)"
+          }
+          $exe = Join-Path $instDir "ft-battery-link.exe"
+          $unins = Join-Path $instDir "unins000.exe"
+          if (!(Test-Path $exe) -or !(Test-Path $unins)) {
+            throw "Installed files missing in $instDir"
+          }
+          $proc = Start-Process -FilePath $exe -ArgumentList "--preview" -PassThru
+          try {
+            Start-Sleep -Seconds 2
+            if ($proc.HasExited) {
+              throw "Installed EXE exited unexpectedly with code $($proc.ExitCode)"
+            }
+            $null = $proc.CloseMainWindow()
+            if (!$proc.WaitForExit(5000)) { $proc.Kill($true) }
+          } finally {
+            if (!$proc.HasExited) { $proc.Kill($true) }
+          }
+          if (Test-Path (Join-Path $instDir "lib\pystray\__pycache__")) {
+            throw "Unexpected __pycache__ generated in installed lib/pystray"
+          }
+          $uninstall = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT", "/NORESTART" -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) {
+            throw "Silent uninstall failed with code $($uninstall.ExitCode)"
+          }
+          for ($i = 0; $i -lt 20; $i++) {
+            if (!(Test-Path $instDir)) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (Test-Path $instDir) {
+            throw "Install directory remained after uninstall: $instDir"
+          }
+          $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+          if ((Test-Path $runKey) -and (Get-ItemProperty -Path $runKey -Name "FTBatteryLink" -ErrorAction SilentlyContinue)) {
+            throw "FTBatteryLink Run entry remained after uninstall"
           }
       - uses: actions/upload-artifact@v7
         with:

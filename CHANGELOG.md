@@ -2,17 +2,17 @@
 
 ## 未リリース / Unreleased
 
+- #49, #55, #56 frozen 実行時の `__pycache__` 生成抑止および `[UninstallDelete]` 追加によるクリーンなアンインストール対応、CI でのポータブル EXE スモークテストとサイレント導入/削除検証追加、`six==1.17.0` 固定・`build_portable` アトミック出力・`.gitignore` 補完、TOP README のセットアップ手順明記および公開文書からの移行/実測表現整理・英語節整備を実施。Disabled bytecode generation for frozen runs and added `[UninstallDelete]` for clean uninstalls; added portable EXE smoke tests and silent install/uninstall verification to CI; pinned `six==1.17.0`, made `build_portable` atomic, and expanded `.gitignore`; clarified setup instructions in the top READMEs, removed unnecessary migration wording from public docs, replaced real-device measurement wording, and completed English sections in docs.
 - #51, #52 GUI イベントループの例外耐性向上、64bit `HWND` 対応、自動起動ロールバック精度改善、多重起動時の既存ウィンドウ復元、トレイメニュー・`status_line`・動的ラベルの言語切替追従、動的折り返し幅と `0%` ゲージマーカー修正を実施。Improved GUI event-loop resilience, 64-bit `HWND` handling, auto-start failure rollback, single-instance window activation, language switching for tray menu / `status_line` / dynamic labels, dynamic label wrapping, and `0%` gauge markers.
 - #47, #48, #53, #54 機器取得のチャンク負サイズ/全体デッドライン・`soc.py` 境界強化、ローカル HTTP の `Origin: null` PNA 非付与・Keep-Alive/未定義メソッド・同時接続制御、ポーリング毎秒 DNS 削減・`reenable_at` 復帰・BOM/一時ファイル/FW/バージョン/通知修正、XSOverlay 終了時タスク回収・`patch_guard` 検証強化を実施。Hardened device fetch chunk/deadline and `soc.py` boundaries, tightened local HTTP `Origin: null` PNA, Keep-Alive, unknown methods and concurrency, reduced per-second host detection/DNS polling, restored `reenable_at` on threshold changes, fixed BOM/temp-file/FW/version/notifier edge cases, and improved XSOverlay task cleanup and `patch_guard` verification.
-- #42 正式名称を FT Battery Link に決定。旧インストーラー版はデータを残して削除し、新版の初回通常起動で設定と機器情報を移行します。自動起動は再選択してください。Renamed the app to FT Battery Link. Uninstall the previous installer edition while keeping its data. The first normal launch imports settings and remembered device data. Re-enable auto-start if needed.
-
+- #44 FW の未確認時や確認中に言語を切り替えても、FW 欄の表示が選択中の言語に揃うよう修正。Firmware labels now follow the selected language before the first check and when a pending result arrives.
+- #42 正式名称を FT Battery Link に統一。Renamed the app to FT Battery Link.
 - #39 自動起動有効時に最小化状態（タスクトレイのみ）で起動できる設定（`auto_start_minimized`・`--minimized` 登録、トレイ不可時の通常表示フォールバック、インストーラーの既存 `--minimized` 維持・解除対応）を追加。Added an option (`auto_start_minimized` / `--minimized` Run-key registration) to start minimized to the system tray when auto-start is enabled, with a normal-window fallback when tray support is unavailable and installer preservation/removal support.
 - #38 日英セットアップとポータブル ZIP を追加。インストール前にショートカットと自動起動の選択を表示し、アンインストール時は保存データがある場合のみ削除を確認。Added a bilingual installer and portable ZIP. Setup shows shortcut and auto-start choices before installation. Uninstall prompts for data removal only when saved data exists.
 - #35 XSOverlay 通知（`SendNotification` の `useBase64Icon` / `icon`、失敗時フォールバック付き）および互換ローカル HTTP（`GET /icon.png`、厳格 Host/Origin 検証・`HTTP_ACTIVE` 非影響）でオリジナルアプリアイコンを提供。Attached the original app icon to XSOverlay notifications (`useBase64Icon` / `icon` with safe fallback) and exposed `GET /icon.png` on the optional local HTTP server with the same Host/Origin protections and without affecting `HTTP_ACTIVE`.
 - #27–#31 FW 確認不可理由の日英ローカライズ対応、README（日英・参考スクリーンショット追加）・`docs/privacy.md`（英語節追加・設定項目同期）・`docs/third_party_licenses.md`（`six` 追加・PyInstaller ブートローダー記載統一）・`docs/investigation.md`・Issue テンプレート・`CHANGELOG.md` を実仕様に合わせて同期修正。Localized FW verification failure reasons (JA/EN), added reference screenshots to `README.md` / `README.en.md`, and synchronized `docs/privacy.md` (with English section and accurate settings list), `docs/third_party_licenses.md` (`six` and PyInstaller bootloader notes), `docs/investigation.md`, Issue templates, and `CHANGELOG.md`.
 - #32 GUI をシステム連動/ダーク/ライトのテーマ切替対応（常時表示ヒーローカード＋閾値マーカー付きカスタム残量ゲージ＋開いているタブ見出しを大きく強調した「状態・詳細」「設定」の2タブ構成）へ刷新し、自作の汎用「顔＋バッテリー」アイコンを作成してウィンドウ・タスクバー・トレイ・EXE アプリアイコンへ設定。Redesigned the GUI with system-following/dark/light theme switching (always-visible hero card, custom threshold-marked battery gauge, and Overview/Settings tabs with enlarged active tab header) and created original face+battery icon assets applied to the window, taskbar, system tray, and EXE.
 - #25 既存手首表示互換用に `127.0.0.1:42137` (`GET /ft`) で残量数値のみ返す任意のローカル HTTP 機能（既定 OFF）を追加。Added an optional (default OFF) loopback HTTP server at `127.0.0.1:42137` (`GET /ft`) exposing only the battery integer or `null` for compatible wrist-display clients.
-- #44 FW の未確認時や確認中に言語を切り替えても、FW 欄の表示が選択中の言語に揃うよう修正。Firmware labels now follow the selected language before the first check and when a pending result arrives.
 - #23 接続失敗中の言語切替で保持残量を維持し、自動起動登録失敗時は `auto_start` 設定を戻すように修正。Preserved retained battery display on language toggle during connection failure and reverted `auto_start` setting when startup registration fails.
 - #19 固定URLのない機器ページでも残量と設定名から識別。Recognize device pages by battery and mDNS assignments when the fixed URL is absent.
 - （Issue なし / commit 4819790）通信・保存なしで画面を確認できる `--preview` を追加。Added an offline `--preview` GUI mode with network and settings saves disabled (No issue / commit 4819790).
@@ -23,14 +23,14 @@
 
 ## 0.1.0 (2026-12-17)
 
-- 初版（仮称 FT Battery Bridge。正式名称は保留）
-- Baballonia の `LocalSettings.json` の `LastOpenedFaceCamera` からホストのみ抽出する自動検出（一次資料裏付け。未確認の HTTP `/face` 要求は廃止）、手動LAN内IP/ホスト指定は自動検出より優先
-- `window.__MDNS` 設定名表示（マーカー欠落と空名を区別）。短名は `.local` を一度だけ補って解決（二重付加しない）。名前解決結果とIP一致状態を別表示、失敗を「消失」と断定しない
-- 検証済みIPのローカル記憶（`state.json`）と自動検出・解決失敗時の自動フォールバック、機器ルートページを開く設定画面ボタン（`/ota` 不使用）
-- FW版変更時に設定名が空・変更されていた場合のみ復旧案内を1回通知
-- NareFace 機器の `/` 先頭256バイトから `window.__SOC` / `window.__VER` を独立抽出（版欠落時も残量表示）
-- XSOverlay 稼働時: 30秒取得・15秒表示更新・75秒失効。20/10/5% 段階の無音通知（各段階1回、25%以上で再有効化）、停止時休止・復帰時再開
-- FW 現在版・確認済み最新版・確認日時・手動確認・任意の24時間ごと確認（既定OFF）。出典確認済みJSONのみ最新版として扱い、公式根拠なしの場合は「確認できません」
-- 日英GUI・トレイ常駐・多重起動防止・任意の自動起動・閾値変更・接続/通知テスト・設定保存・診断
-- 合成データによる自動テスト（残量境界・版欠落・比較・失効・重複通知・切断復帰・IP変更・未導入・復元 ほか）
-- 保留: XSOverlay 手首の既存電池一覧への FT 追加（公式APIに該当コマンドなし。Steam規約上パッチはValveの書面同意が必要ため未適用）
+- 初版リリース。Initial release.
+- Baballonia の `LocalSettings.json` の `LastOpenedFaceCamera` からホストのみ抽出する自動検出（一次資料裏付け。未確認の HTTP `/face` 要求は廃止）、手動 LAN 内 IP/ホスト指定は自動検出より優先。Auto-discovery extracting only the host from `LastOpenedFaceCamera` in Baballonia's `LocalSettings.json` (manual LAN IP/host takes priority).
+- `window.__MDNS` 設定名表示（マーカー欠落と空名を区別）。短名は `.local` を一度だけ補って解決（二重付加しない）。名前解決結果と IP 一致状態を別表示、失敗を「消失」と断定しない。Displays `window.__MDNS` settings name (distinguishing missing vs empty), resolves short names with a single `.local`, and reports resolution and IP match separately without assuming device loss.
+- 検証済み IP のローカル記憶（`state.json`）と自動検出・解決失敗時の自動フォールバック、機器ルートページを開く設定画面ボタン（`/ota` 不使用）。Remembers verified IP locally in `state.json` as fallback and opens the device root page via the settings button (never `/ota`).
+- FW 版変更時に設定名が空・変更されていた場合のみ復旧案内を 1 回通知。Sends a one-time recovery notice if the settings name is empty or changed after a firmware update.
+- NareFace 機器の `/` 先頭 256 バイトから `window.__SOC` / `window.__VER` を独立抽出（版欠落時も残量表示）。Independently extracts `window.__SOC` and `window.__VER` from the first 256 bytes of `/` (displays battery even when version is missing).
+- XSOverlay 稼働時: 30 秒取得・15 秒表示更新・75 秒失効。20/10/5% 段階の無音通知（各段階 1 回、25% 以上で再有効化）、停止時休止・復帰時再開。Polls every 30s, refreshes every 15s, expires at 75s; silent 20/10/5% threshold notifications (re-enabled at >=25%), paused while XSOverlay is stopped.
+- FW 現在版・確認済み最新版・確認日時・手動確認・任意の 24 時間ごと確認（既定 OFF）。出典確認済み JSON のみ最新版として扱い、公式根拠なしの場合は「確認できません」。Firmware current/latest/verified date display with manual and optional 24h checks using source-verified JSON only ("Cannot verify" otherwise).
+- 日英 GUI・トレイ常駐・多重起動防止・任意の自動起動・閾値変更・接続/通知テスト・設定保存・診断。Bilingual JA/EN GUI, optional tray residency, single-instance guard, optional auto-start, threshold settings, connection/notification tests, and diagnostics.
+- 合成データによる自動テスト（残量境界・版欠落・比較・失効・重複通知・切断復帰・IP 変更・未導入・復元 ほか）。Automated tests using synthetic data.
+- 保留: XSOverlay 手首の既存電池一覧への FT 追加（公式 API に該当コマンドなし。Steam 規約上パッチは Valve の書面同意が必要なため未適用）。Held: adding FT to XSOverlay's wrist battery list (no official API command; patching requires written Valve authorization under the Steam Subscriber Agreement).

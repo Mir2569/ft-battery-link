@@ -37,26 +37,34 @@ def build_portable() -> Path:
     if not exe.exists():
         raise SystemExit("EXEが生成されませんでした")
     zip_path = DIST / "FT-Battery-Link-Portable.zip"
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(exe, arcname=exe.name)
-        for name in ("LICENSE", "docs/third_party_licenses.md"):
-            z.write(ROOT / name, name)
-        for package in ("pystray", "websockets", "pillow", "six", "pyinstaller"):
-            dist = distribution(package)
-            texts = [p for p in dist.files or () if ".dist-info/" in str(p)
-                     and p.name.upper().startswith(("LICENSE", "COPYING"))]
-            if not texts or (package == "pystray" and
-                             not {"COPYING", "COPYING.LGPL"} <= {p.name for p in texts}):
-                raise RuntimeError(f"{package} のライセンスが不足しています")
-            for p in texts:
-                z.write(dist.locate_file(p), f"licenses/{package}/{p.name}")
-        # 置換用に pystray の未変更ソースを同梱する
-        tray = distribution("pystray")
-        sources = [p for p in tray.files or () if p.parts[0] == "pystray" and p.suffix == ".py"]
-        if not {"__init__.py", "_win32.py", "_base.py"} <= {p.name for p in sources}:
-            raise RuntimeError("トレイ用ソースが不足しています")
-        for p in sources:
-            z.write(tray.locate_file(p), f"lib/{p.as_posix()}")
+    with tempfile.NamedTemporaryFile(
+        dir=DIST, prefix=".FT-Battery-Link-Portable.", suffix=".tmp", delete=False
+    ) as stream:
+        tmp_zip = Path(stream.name)
+    try:
+        with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(exe, arcname=exe.name)
+            for name in ("LICENSE", "docs/third_party_licenses.md"):
+                z.write(ROOT / name, name)
+            for package in ("pystray", "websockets", "pillow", "six", "pyinstaller"):
+                dist = distribution(package)
+                texts = [p for p in dist.files or () if ".dist-info/" in str(p)
+                         and p.name.upper().startswith(("LICENSE", "COPYING"))]
+                if not texts or (package == "pystray" and
+                                 not {"COPYING", "COPYING.LGPL"} <= {p.name for p in texts}):
+                    raise RuntimeError(f"{package} のライセンスが不足しています")
+                for p in texts:
+                    z.write(dist.locate_file(p), f"licenses/{package}/{p.name}")
+            # 置換用に pystray の未変更ソースを同梱する
+            tray = distribution("pystray")
+            sources = [p for p in tray.files or () if p.parts[0] == "pystray" and p.suffix == ".py"]
+            if not {"__init__.py", "_win32.py", "_base.py"} <= {p.name for p in sources}:
+                raise RuntimeError("トレイ用ソースが不足しています")
+            for p in sources:
+                z.write(tray.locate_file(p), f"lib/{p.as_posix()}")
+        tmp_zip.replace(zip_path)
+    finally:
+        tmp_zip.unlink(missing_ok=True)
     return zip_path
 
 
