@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from ft_battery_bridge.fw import STATE_CANNOT_VERIFY, STATE_VERIFIED, check_firmware, load_registry
+from ft_battery_bridge.i18n import STRINGS
 
 
 def write_registry(tmp_path, entries, schema=1):
@@ -125,3 +126,81 @@ def test_current_version_unknown(tmp_path):
     ])
     r = check_firmware("weird", reg, now=NOW)
     assert r.state == STATE_CANNOT_VERIFY
+    assert r.reason_code == "fw_reason_unknown_current"
+
+
+def test_all_failure_paths_provide_localized_reason_codes(tmp_path):
+    missing = tmp_path / "missing.json"
+    bad_json = tmp_path / "bad.json"
+    bad_json.write_text("{", encoding="utf-8")
+    valid_row = {
+        "device": "NareFace",
+        "version": "1.0.5",
+        "verified_at": "2026-12-16T10:00:00",
+        "source_url": "https://www.naremotion.com/updates",
+    }
+
+    cases = [
+        (check_firmware("1.0.4c", missing, now=NOW), "fw_reason_read_failed"),
+        (check_firmware("1.0.4c", bad_json, now=NOW), "fw_reason_invalid_json"),
+        (check_firmware("1.0.4c", _reg(tmp_path, [], schema=2), now=NOW), "fw_reason_invalid_schema"),
+        (check_firmware("1.0.4c", _reg(tmp_path, "not-a-list"), now=NOW), "fw_reason_invalid_entries"),
+        (check_firmware("1.0.4c", _reg(tmp_path, ["bad"]), now=NOW), "fw_reason_invalid_entry"),
+        (check_firmware("1.0.4c", _reg(tmp_path, [{"device": "NareFace"}]), now=NOW), "fw_reason_missing_fields"),
+        (check_firmware("1.0.4c", _reg(tmp_path, []), now=NOW), "fw_reason_no_entry"),
+        (
+            check_firmware(
+                "1.0.4c",
+                _reg(tmp_path, [valid_row, {**valid_row, "version": "1.0.6"}]),
+                now=NOW,
+            ),
+            "fw_reason_conflicting_entries",
+        ),
+        (
+            check_firmware(
+                "1.0.4c",
+                _reg(tmp_path, [{**valid_row, "source_url": "https://example.com/fw"}]),
+                now=NOW,
+            ),
+            "fw_reason_unofficial_source",
+        ),
+        (
+            check_firmware(
+                "1.0.4c",
+                _reg(tmp_path, [{**valid_row, "version": "bad!"}]),
+                now=NOW,
+            ),
+            "fw_reason_unknown_version",
+        ),
+        (
+            check_firmware(
+                "1.0.4c",
+                _reg(tmp_path, [{**valid_row, "verified_at": "not-a-date"}]),
+                now=NOW,
+            ),
+            "fw_reason_invalid_verified_at",
+        ),
+        (
+            check_firmware(
+                "1.0.4c",
+                _reg(tmp_path, [{**valid_row, "verified_at": (NOW + timedelta(days=2)).isoformat()}]),
+                now=NOW,
+            ),
+            "fw_reason_future_verified_at",
+        ),
+        (
+            check_firmware(
+                "1.0.4c",
+                _reg(tmp_path, [{**valid_row, "verified_at": (NOW - timedelta(days=31)).isoformat()}]),
+                now=NOW,
+            ),
+            "fw_reason_stale",
+        ),
+        (check_firmware("weird", _reg(tmp_path, [valid_row]), now=NOW), "fw_reason_unknown_current"),
+    ]
+
+    for result, expected_code in cases:
+        assert result.state == STATE_CANNOT_VERIFY
+        assert result.reason_code == expected_code
+        assert expected_code in STRINGS["ja"]
+        assert expected_code in STRINGS["en"]

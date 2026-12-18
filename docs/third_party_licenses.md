@@ -4,14 +4,16 @@
 
 ## 実行時依存
 
-| package | license | 用途 |
-|---|---|---|
-| websockets | BSD-3-Clause | XSOverlay 公式 WebSocket クライアント |
-| pystray | LGPLv3 | トレイ常駐（ZIP 内の lib/pystray に未変更のソースを同梱） |
-| Pillow | MIT-CMU | アプリアイコン・トレイアイコン描画 |
+| package | version | license | 用途 |
+|---|---|---|---|
+| websockets | 17.4 | BSD-3-Clause | XSOverlay 公式 WebSocket クライアント |
+| pystray | 0.19.5 | LGPLv3 | トレイ常駐（ZIP 内の `lib/pystray` に未変更のソースを同梱） |
+| Pillow | 13.0.0 | MIT-CMU | アプリアイコン・トレイアイコン描画 |
+| six | 1.17.0 | MIT | `pystray` の実行時依存（EXE に同梱し、`licenses/six/` にライセンス収録） |
 
-ライセンス表記はインストール済みパッケージのメタデータ（`importlib.metadata`、2026-12-17 確認）に基づく:
-websockets BSD-3-Clause / pystray LGPLv3 / Pillow MIT-CMU / pyinstaller "GPLv2-or-later with a special exception"。
+ライセンス表記は固定依存（`requirements.txt` / `requirements-dev.txt`）のインストール済みパッケージメタデータ（`importlib.metadata`、2026-12-18 確認）に基づく:
+`websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`)。
+Dependabot / Renovate 等で依存バージョンを更新する際は、`importlib.metadata` と同梱ライセンス文書を再確認する。
 
 ## ZIP とライブラリの交換 / ZIP and library replacement
 
@@ -25,7 +27,7 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 
 ## ビルドツール
 
-- PyInstaller: GPL-2.0-with-GPL-exception。例外条項により、PyInstallerで作成したアプリ本体はGPLに強制されず配布可能（原文は docs/investigation.md に引用。確認日 2026-12-17）
+- PyInstaller（`6.22.3`）: `GPLv2-or-later with a special exception`。ビルドツール本体はビルド時のみ使用するが、生成 EXE には PyInstaller のブートローダーが含まれ、ZIP の `licenses/pyinstaller/` にライセンス本文を収録する。例外条項により、PyInstaller で作成したアプリ本体（MIT）は GPL の対象外として配布可能（原文は `docs/investigation.md` に引用。確認日 2026-12-18）
 - pyinstaller-hooks-contrib / altgraph / pefile / pywin32-ctypes: ビルド時のみ。各パッケージ同梱ライセンスに従う
 - pytest / Pygments / pluggy 等: 開発時のみ
 
