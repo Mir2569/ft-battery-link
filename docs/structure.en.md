@@ -21,7 +21,7 @@
 - `assets/`: original application icon assets (`app_icon.ico` / `app_icon.png`)
 - `i18n.py`: JA/EN string table (public docs contain no local work info)
 - `single_instance.py`: single-instance guard (Windows named mutex)
-- `auto_start.py` checks the current EXE against HKCU Run and manages registration on save.
+- `auto_start.py`: checks the current EXE against HKCU Run and manages registration on save.
 - `patch_guard.py`: backup / hash-verified restore / unknown-version stop foundation (patching itself held; applies nothing to the current environment)
 
 ## Development / Build

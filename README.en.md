@@ -19,14 +19,14 @@ FT Battery Bridge shows the battery level and firmware version of your NareFace 
 ## Installer edition (recommended)
 
 1. Run `FT-Battery-Bridge-Setup.exe`, choose a language and review the notice and MIT License.
-2. Choose a destination (default `%LocalAppData%\Programs\FT Battery Bridge`) and options. On first install, the Start menu shortcut and launch after setup are on. The desktop shortcut and auto-start are off.
-3. Click **Install**, then **Finish**.
+2. Choose a destination (default `%LocalAppData%\Programs\FT Battery Bridge`) and options. On first install, the Start menu shortcut is on. The desktop shortcut and auto-start are off.
+3. Review your selections and click **Install**. On the final screen, choose whether to launch the app (on by default) and click **Finish**.
 
 **Update** — Run the new setup and keep the existing destination to reuse your settings.
 
 **Uninstall** — In Windows Settings → Apps, find **FT Battery Bridge** and select **Uninstall**. Keep the settings and remembered device address if you still use the portable edition.
 
-If setup or uninstall detects a running copy, choose **Quit** from its system tray menu, then click **OK** to continue. Closing the window usually leaves the app running.
+> If setup or uninstall detects a running copy, choose **Quit** from its system tray menu, then click **OK** to continue. Closing the window usually leaves the app running.
 
 ## Portable edition
 
@@ -50,4 +50,4 @@ Get-FileHash .\FT-Battery-Bridge-Setup.exe -Algorithm SHA256
 
 </details>
 
-[Privacy](docs/privacy.md) · [API investigation](docs/investigation.md) · [Third-party licenses](docs/third_party_licenses.md) · [MIT License](LICENSE)
+[Privacy](docs/privacy.md#privacy-policy) · [API investigation](docs/investigation.md) · [Third-party licenses](docs/third_party_licenses.md) · [MIT License](LICENSE)
