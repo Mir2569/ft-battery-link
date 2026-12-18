@@ -1,9 +1,11 @@
 import asyncio
+import base64
 import json
 import sys
 import time
 import types
 
+from ft_battery_bridge.icons import asset_path
 from ft_battery_bridge.xsoverlay import XSOverlayClient, build_notification_message
 
 
@@ -24,8 +26,37 @@ def test_silent_notification():
     payload = json.loads(msg["jsonData"])
     # 資料: audioPath 空 = 無音
     assert payload["audioPath"] == ""
+    assert "useBase64Icon" not in payload
+    assert "icon" not in payload
     msg2 = build_notification_message("app", "t", silent=False)
     assert json.loads(msg2["jsonData"])["audioPath"] == "default"
+
+
+def test_notification_icon_base64_and_fallback():
+    raw_b64 = base64.b64encode(b"\x89PNG\r\n\x1a\ntest").decode("ascii")
+    msg = build_notification_message("app", "t", silent=True, icon_base64=raw_b64)
+    payload = json.loads(msg["jsonData"])
+    assert payload["audioPath"] == ""
+    assert payload["useBase64Icon"] is True
+    assert payload["icon"] == raw_b64
+
+    msg_loud = build_notification_message("app", "t", silent=False, icon_base64=raw_b64)
+    payload_loud = json.loads(msg_loud["jsonData"])
+    assert payload_loud["audioPath"] == "default"
+    assert payload_loud["useBase64Icon"] is True
+    assert payload_loud["icon"] == raw_b64
+
+    for invalid_icon in (
+        None,
+        "",
+        "   ",
+        f"data:image/png;base64,{raw_b64}",
+        "not!valid!base64",
+    ):
+        fallback = build_notification_message("app", "t", icon_base64=invalid_icon)  # type: ignore[arg-type]
+        fb_payload = json.loads(fallback["jsonData"])
+        assert "useBase64Icon" not in fb_payload
+        assert "icon" not in fb_payload
 
 
 class _FakeConn:
@@ -84,6 +115,10 @@ def test_connect_send_and_stop(monkeypatch):
     assert client.send_notification("テスト") is True
     payload = json.loads(ws.sent[0])
     assert payload["command"] == "SendNotification"
+    json_data = json.loads(payload["jsonData"])
+    assert json_data["audioPath"] == ""
+    assert json_data["useBase64Icon"] is True
+    assert base64.b64decode(json_data["icon"]) == asset_path("app_icon.png").read_bytes()
     t0 = time.monotonic()
     client.stop()
     # stop() は待受タスクをキャンセルし即終了（ハングしない。#3）
@@ -133,3 +168,36 @@ def test_send_when_not_connected_returns_false():
     client = XSOverlayClient()
     # start() しない（未接続）: send は False を返し待たない
     assert client.send_notification("t") is False
+
+
+def test_send_notification_icon_loader_fallback_and_disable(monkeypatch):
+    ws = _FakeWS()
+    _install_fake_websockets(monkeypatch, ws)
+
+    def broken_loader():
+        raise OSError("missing icon")
+
+    for loader_or_val in (
+        {"icon_loader": broken_loader},
+        {"icon_loader": lambda: None},
+        {"icon_loader": lambda: "data:image/png;base64,AAAA"},
+        {"icon_base64": ""},
+    ):
+        ws.sent.clear()
+        client = XSOverlayClient(reconnect_interval=0.01, **loader_or_val)  # type: ignore[arg-type]
+        client.start()
+        try:
+            for _ in range(40):
+                if client.connected:
+                    break
+                time.sleep(0.02)
+            assert client.connected
+            assert client.send_notification("通知") is True
+            msg = json.loads(ws.sent[0])
+            data = json.loads(msg["jsonData"])
+            assert data["title"] == "通知"
+            assert data["audioPath"] == ""
+            assert "useBase64Icon" not in data
+            assert "icon" not in data
+        finally:
+            client.stop()

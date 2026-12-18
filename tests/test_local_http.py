@@ -10,11 +10,13 @@ import pytest
 
 from ft_battery_bridge import __main__ as entry, auto_start, config, gui
 from ft_battery_bridge.engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED, STATE_OK
+from ft_battery_bridge.icons import PNG_SIGNATURE, asset_path
 from ft_battery_bridge.local_http import (
     HTTP_ACTIVE,
     HTTP_CONFLICT,
     HTTP_DISABLED,
     HTTP_WAITING,
+    LOCAL_HTTP_ICON_PATH,
     LOCAL_HTTP_PATH,
     LocalBatteryServer,
     allowed_origin,
@@ -313,3 +315,132 @@ def test_gui_local_http_toggle_and_preview(monkeypatch):
     mock_app.return_value.local_http_cb.config.assert_called_with(state="disabled")
     mock_http.return_value.start.assert_not_called()
     mock_http.return_value.stop.assert_called_once()
+
+
+def test_icon_endpoint_serves_png_without_affecting_status_or_fetch():
+    now = [100.0]
+    fetches: list[str] = []
+
+    def fetch_fn(h, p):
+        fetches.append(h)
+        return b'window.__SOC=42; window.__MDNS="cam";', "10.0.0.7"
+
+    monitor = BatteryMonitor(
+        host="10.0.0.7",
+        fetch_fn=fetch_fn,
+        clock=lambda: now[0],
+        mdns_resolve=lambda _: None,
+    )
+    snap = monitor.tick(now[0])
+    assert snap.soc == 42 and len(fetches) == 1
+
+    srv = LocalBatteryServer(lambda: snap.soc, port=0, clock=lambda: now[0])
+    assert srv.start() is True
+    try:
+        port = srv.bound_port
+        assert port is not None
+        host = f"127.0.0.1:{port}"
+        expected_png = asset_path("app_icon.png").read_bytes()
+
+        status, headers, body = _request(port, "GET", LOCAL_HTTP_ICON_PATH, host=host)
+        assert status == 200
+        assert headers["content-type"] == "image/png"
+        assert headers["cache-control"] == "no-store"
+        assert headers["x-content-type-options"] == "nosniff"
+        assert body.startswith(PNG_SIGNATURE)
+        assert body == expected_png
+        assert "access-control-allow-origin" not in headers
+        # /icon.png の取得では fetch や HTTP_ACTIVE 遷移を起こさない
+        assert len(fetches) == 1
+        assert srv.status(now[0]) == HTTP_WAITING
+
+        st_ft, _, body_ft = _request(port, "GET", LOCAL_HTTP_PATH, host=host)
+        assert st_ft == 200 and body_ft == b"42"
+        assert srv.status(now[0]) == HTTP_ACTIVE
+    finally:
+        srv.stop()
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        assert probe.connect_ex(("127.0.0.1", port)) != 0
+    finally:
+        probe.close()
+
+
+def test_icon_endpoint_security_cors_and_missing_fallback():
+    now = [10.0]
+    srv = LocalBatteryServer(lambda: 80, port=0, clock=lambda: now[0])
+    assert srv.start() is True
+    try:
+        port = srv.bound_port
+        assert port is not None
+        host = f"127.0.0.1:{port}"
+
+        for bad_host in (f"localhost:{port}", f"evil.example:{port}", "127.0.0.1", None):
+            st, hdrs, body = _request(
+                port, "GET", LOCAL_HTTP_ICON_PATH, host=bad_host, origin="http://127.0.0.1:3000"
+            )
+            assert st == 403 and body == b""
+            assert "access-control-allow-origin" not in hdrs
+
+        for bad_path in ("/icon", "/icon.png?x=1", "/icon.png/"):
+            st, hdrs, body = _request(
+                port, "GET", bad_path, host=host, origin="http://127.0.0.1:3000"
+            )
+            assert st == 404 and body == b""
+            assert "access-control-allow-origin" not in hdrs
+
+        for bad_method in ("POST", "PUT", "DELETE", "HEAD"):
+            st, hdrs, body = _request(
+                port, bad_method, LOCAL_HTTP_ICON_PATH, host=host, origin="http://127.0.0.1:3000"
+            )
+            assert st == 405 and body == b""
+            assert hdrs.get("allow") == "GET, OPTIONS"
+            assert "access-control-allow-origin" not in hdrs
+
+        for bad_origin in ("https://example.com", "http://example.com", "http://192.168.0.7"):
+            st, hdrs, body = _request(port, "GET", LOCAL_HTTP_ICON_PATH, host=host, origin=bad_origin)
+            assert st == 403 and body == b""
+            assert "access-control-allow-origin" not in hdrs
+
+        for good_origin in ("null", "http://127.0.0.1:3000", "coui://local"):
+            st_opt, hdrs_opt, body_opt = _request(
+                port,
+                "OPTIONS",
+                LOCAL_HTTP_ICON_PATH,
+                host=host,
+                origin=good_origin,
+                extra_headers={"Access-Control-Request-Private-Network": "true"},
+            )
+            assert st_opt == 204 and body_opt == b""
+            assert hdrs_opt.get("access-control-allow-origin") == good_origin
+            assert hdrs_opt.get("access-control-allow-private-network") == "true"
+
+            st_get, hdrs_get, body_get = _request(
+                port, "GET", LOCAL_HTTP_ICON_PATH, host=host, origin=good_origin
+            )
+            assert st_get == 200 and body_get.startswith(PNG_SIGNATURE)
+            assert hdrs_get.get("content-type") == "image/png"
+            assert hdrs_get.get("access-control-allow-origin") == good_origin
+            assert hdrs_get.get("access-control-allow-private-network") == "true"
+        assert srv.status(now[0]) == HTTP_WAITING
+    finally:
+        srv.stop()
+
+    for bad_provider in (
+        lambda: None,
+        lambda: b"not-a-png",
+        MagicMock(side_effect=OSError("disk error")),
+    ):
+        broken_srv = LocalBatteryServer(lambda: 80, port=0, icon_provider=bad_provider)
+        assert broken_srv.start() is True
+        try:
+            bport = broken_srv.bound_port
+            assert bport is not None
+            bhost = f"127.0.0.1:{bport}"
+            st_icon, _, body_icon = _request(bport, "GET", LOCAL_HTTP_ICON_PATH, host=bhost)
+            assert st_icon == 404 and body_icon == b""
+            st_ft, _, body_ft = _request(bport, "GET", LOCAL_HTTP_PATH, host=bhost)
+            assert st_ft == 200 and body_ft == b"80"
+        finally:
+            broken_srv.stop()
