@@ -51,6 +51,15 @@ def test_soc_boundary():
 
 def test_prefix_limit():
     # マーカーが先頭256バイトを超えた位置にあると抽出しない（先頭のみ読む仕様）
-    page = b"x" * PREFIX_BYTES + b'window.__SOC=55; window.__VER="1.0.4c"; window.__MDNS="a.local";'
+    page = b" " * PREFIX_BYTES + b'window.__SOC=55; window.__VER="1.0.4c"; window.__MDNS="a.local";'
     assert extract(page[:PREFIX_BYTES]) == (None, None, None)
     assert extract(page) == (55, "1.0.4c", "a.local")  # 呼び出し側が先頭のみ渡す前提
+
+
+def test_non_strict_boundaries_and_dynamic_prefix():
+    assert extract(b"otherwindow.__SOC=50; http://nareface") == (None, None, None)
+    assert extract(b"window.__SOC=1+2; http://nareface") == (None, None, None)
+    assert extract(b"window.__SOC=50-10; http://nareface") == (None, None, None)
+    assert extract(b'window.__VER="1.0\n4c"; http://nareface') == (None, None, None)
+    # prefix_bytes < 256 指定時の末尾桁切れも拒否
+    assert extract(b"window.__SOC=9", prefix_bytes=14) == (None, None, None)

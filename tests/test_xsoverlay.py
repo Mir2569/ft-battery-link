@@ -201,3 +201,46 @@ def test_send_notification_icon_loader_fallback_and_disable(monkeypatch):
             assert "icon" not in data
         finally:
             client.stop()
+
+
+def test_stop_unstarted_closes_loop_and_survives_status_callback_error(monkeypatch):
+    unstarted = XSOverlayClient()
+    unstarted.stop()
+    assert unstarted._loop.is_closed()
+
+    class _SlowSendWS(_FakeWS):
+        async def send(self, data):
+            await asyncio.sleep(10.0)
+
+    ws = _SlowSendWS()
+    _install_fake_websockets(monkeypatch, ws)
+
+    def bad_status(_connected):
+        raise RuntimeError("callback boom")
+
+    client = XSOverlayClient(reconnect_interval=0.05, on_status=bad_status)
+    client.start()
+    try:
+        for _ in range(40):
+            if client.connected:
+                break
+            time.sleep(0.02)
+        assert client.connected
+
+        import threading
+        send_done = threading.Event()
+        result_box: list[bool] = []
+
+        def sender():
+            result_box.append(client.send_notification("slow"))
+            send_done.set()
+
+        threading.Thread(target=sender, daemon=True).start()
+        time.sleep(0.05)
+        t0 = time.monotonic()
+        client.stop()
+        assert time.monotonic() - t0 < 2.0
+        assert send_done.wait(timeout=2.0)
+        assert result_box == [False]
+    finally:
+        client.stop()
