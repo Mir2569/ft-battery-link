@@ -47,16 +47,23 @@ from .local_http import (
     LocalBatteryServer,
 )
 from .notify import ThresholdNotifier
+from .single_instance import close_activate_signal, listen_activate_signal, poll_activate_signal
 from .soc import validate_soc
 from .state import is_lan_ip_literal
 from .xsoverlay import XSOverlayClient
 
 REGISTRY_DEFAULT = Path(__file__).parent / "data" / "fw_registry.json"
+_UI_TICK_INTERVAL_MS = 200
+
+try:  # Pillow はヘッダーやトレイアイコン描画に利用
+    from PIL import Image, ImageDraw, ImageTk
+    _PIL_AVAILABLE = True
+except ImportError:
+    _PIL_AVAILABLE = False
 
 try:  # トレイは optional（失敗してもアプリ本体は動く）
     import pystray
-    from PIL import Image, ImageDraw, ImageTk
-    _TRAY_AVAILABLE = True
+    _TRAY_AVAILABLE = _PIL_AVAILABLE
 except ImportError:
     _TRAY_AVAILABLE = False
 
@@ -229,14 +236,26 @@ def _apply_windows_titlebar_theme(root: tk.Misc, resolved: str) -> None:
         return
     try:
         root.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
+        user32 = ctypes.WinDLL("user32")
+        user32.GetParent.argtypes = [wintypes.HWND]
+        user32.GetParent.restype = wintypes.HWND
+        dwmapi = ctypes.WinDLL("dwmapi")
+        dwmapi.DwmSetWindowAttribute.argtypes = [
+            wintypes.HWND,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+        ]
+        dwmapi.DwmSetWindowAttribute.restype = ctypes.c_long
+        wid = root.winfo_id()
+        hwnd = user32.GetParent(wid) or wid
         dark = ctypes.c_int(1 if resolved == "dark" else 0)
         for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            if dwmapi.DwmSetWindowAttribute(
                 hwnd, attr, ctypes.byref(dark), ctypes.sizeof(dark)
             ) == 0:
                 break
-    except (AttributeError, OSError, tk.TclError):
+    except (AttributeError, OSError, tk.TclError, ctypes.ArgumentError):
         pass
 
 
@@ -344,7 +363,7 @@ class BatteryGauge(tk.Canvas):
         self._value = 0 if self._soc is None else self._soc
         self._state = state
         if thresholds is not None:
-            self._thresholds = tuple(sorted({int(x) for x in thresholds if 0 < int(x) < 100}))
+            self._thresholds = tuple(sorted({int(x) for x in thresholds if 0 <= int(x) < 100}))
         self._redraw()
 
     def _draw_rounded_box(
@@ -511,6 +530,7 @@ class App:
         self._tray = None
         self._tray_soc: int | None = None
         self._window_icon_photo = None
+        self._window_icon_applied = False
         self._header_icon_photo = None
         self._styled_ui = False
         self._resolved_theme = resolve_theme(settings.theme)
@@ -519,12 +539,17 @@ class App:
         self._conn_tone = "neutral"
         self._ws_tone = "ok" if ws.connected else "warn"
         self._status_tone = "neutral"
+        self._status_key: str | None = None
+        self._last_theme_check: float = 0.0
+        self._last_wrap_w: int = 0
+        self._last_footer_wrap_w: int = 0
         self._can_scroll = False
         self._ui_tick_id: str | None = None
         self._scroll_idle_id: str | None = None
         self._start_minimized = bool(start_minimized)
 
         _configure_windows_platform()
+        listen_activate_signal()
         self.root = tk.Tk()
         if self._start_minimized and _TRAY_AVAILABLE:
             # 最小化起動時（トレイ常駐のみ）は初期構築中もウィンドウを表示しない
@@ -551,6 +576,8 @@ class App:
         if ico_path.exists():
             try:
                 self.root.iconbitmap(default=str(ico_path))
+                self._window_icon_applied = True
+                return
             except tk.TclError:
                 pass
         png_path = asset_path("app_icon.png")
@@ -558,6 +585,7 @@ class App:
             try:
                 self._window_icon_photo = tk.PhotoImage(file=str(png_path))
                 self.root.iconphoto(True, self._window_icon_photo)
+                self._window_icon_applied = True
             except tk.TclError:
                 self._window_icon_photo = None
 
@@ -652,7 +680,7 @@ class App:
         return btn
 
     def _on_button_hover(self, btn: tk.Button, primary: bool, entering: bool) -> None:
-        if btn.cget("state") == tk.DISABLED:
+        if entering and str(btn.cget("state")) == str(tk.DISABLED):
             return
         p = self._palette
         if entering:
@@ -697,11 +725,45 @@ class App:
         }.get(tone, p["fg_secondary"])
         self.status_line.configure(fg=color)
 
+    def _sync_local_http_labels(self, lang: str) -> None:
+        http_text = self._local_http_status_text(lang)
+        self.local_http_label.config(text=http_text)
+        if getattr(self, "_styled_ui", False) is True:
+            conflict = self.local_http is not None and self.local_http.status() == HTTP_CONFLICT
+            fg = self._palette["status_warn"] if conflict else self._palette["fg_muted"]
+            self.local_http_label.config(fg=fg)
+            self._settings_http_label.config(text=http_text, fg=fg)
+
     # --- スクロール制御 ---
     def _on_scroll_canvas_configure(self, event) -> None:
         if getattr(self, "_styled_ui", False) is not True:
             return
-        self._scroll_canvas.itemconfigure(self._scroll_win_id, width=max(1, event.width))
+        canvas_w = max(1, event.width)
+        self._scroll_canvas.itemconfigure(self._scroll_win_id, width=canvas_w)
+        if canvas_w != getattr(self, "_last_wrap_w", 0):
+            self._last_wrap_w = canvas_w
+            scale = getattr(self, "_ui_scale", 1.0)
+            card_wrap = max(140, canvas_w - int(round(48 * scale)))
+            dev_wrap = max(80, (canvas_w - int(round(44 * scale))) // 2)
+            fw_wrap = max(120, canvas_w - int(round(160 * scale)))
+            for lbl in (
+                self.wrist_label,
+                self.local_http_label,
+                self.diag_line_label,
+                self._thresholds_hint_label,
+                self._host_hint_label,
+                self._settings_http_label,
+                self._theme_hint_label,
+            ):
+                lbl.configure(wraplength=card_wrap)
+            for lbl in (
+                self.mdns_name_label,
+                self.mdns_resolve_label,
+                self.ip_match_label,
+                self.verified_ip_label,
+            ):
+                lbl.configure(wraplength=dev_wrap)
+            self.fw_latest.configure(wraplength=fw_wrap)
         self._sync_scrollregion()
 
     def _sync_auto_start_minimized_state(self) -> None:
@@ -917,6 +979,7 @@ class App:
         self._set_status_tone(self._status_tone)
         self._set_pill_tone(self.conn_label, self._conn_tone)
         self._set_pill_tone(self.ws_label, self._ws_tone)
+        self._sync_local_http_labels(self.settings.language)
 
         self.progress.set_palette(p)
         with self._snap_lock:
@@ -975,7 +1038,7 @@ class App:
         png_path = asset_path("app_icon.png")
         if png_path.exists():
             try:
-                if _TRAY_AVAILABLE:
+                if _PIL_AVAILABLE:
                     icon_sz = max(20, int(round(22 * scale)))
                     with Image.open(png_path) as im:
                         resized = im.resize((icon_sz, icon_sz), Image.Resampling.LANCZOS)
@@ -1138,6 +1201,10 @@ class App:
             wraplength=wrap_w,
         )
         self.status_line.pack(fill="x")
+        self._footer_frame.bind(
+            "<Configure>",
+            lambda e: self._on_footer_configure(e.width),
+        )
 
         # 4. カスタムタブバー（開いている方のタブ見出しを大きく強調）＋スクロール可能なタブ本体
         self._tab_bar = tk.Frame(container, bg=p["window"])
@@ -1519,16 +1586,17 @@ class App:
         self.root.update_idletasks()
         self._sync_scrollregion()
 
-    def _sync_auto_start_minimized_state(self) -> None:
-        """自動起動の有効状態に応じて最小化起動オプションの操作可否を同期する。"""
-        if not hasattr(self, "auto_start_minimized_cb") or not hasattr(self, "auto_start_cb"):
+    def _on_footer_configure(self, width: int) -> None:
+        if getattr(self, "_styled_ui", False) is not True:
             return
-        parent_disabled = str(self.auto_start_cb.cget("state")) == str(tk.DISABLED)
-        enabled = (not parent_disabled) and bool(self.auto_start_var.get())
-        self.auto_start_minimized_cb.config(state=tk.NORMAL if enabled else tk.DISABLED)
+        scale = getattr(self, "_ui_scale", 1.0)
+        wrap_w = max(140, width - int(round(24 * scale)))
+        if wrap_w != getattr(self, "_last_footer_wrap_w", 0):
+            self._last_footer_wrap_w = wrap_w
+            self.status_line.configure(wraplength=wrap_w)
 
     def _apply_language(self) -> None:
-        """言語切替時に静的ラベルを再適用する（動的ラベルは _ui_tick で更新）。"""
+        """言語切替時に全ラベル・トレイメニューを再適用する。"""
         lang = self.settings.language
         self.root.title(t(lang, "app_title"))
         self.wrist_label.config(
@@ -1547,9 +1615,14 @@ class App:
         self.lang_button.config(text=t(lang, "button_language"))
         self.settings_button.config(text=t(lang, "button_open_settings"))
         self.local_http_cb.config(text=t(lang, "local_http_enable"))
-        http_text = self._local_http_status_text(lang)
-        self.local_http_label.config(text=http_text)
+        self._sync_local_http_labels(lang)
         self.diag_header_label.config(text=t(lang, "diag_header"))
+        self.ws_label.config(
+            text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
+        )
+        status_key = getattr(self, "_status_key", None)
+        if status_key and hasattr(self, "status_line"):
+            self.status_line.config(text=t(lang, status_key))
 
         if getattr(self, "_styled_ui", False) is True:
             self._header_title_label.config(text=t(lang, "app_title"))
@@ -1569,21 +1642,24 @@ class App:
                 self._section_options.config(text=t(lang, "section_options"))
             self._thresholds_hint_label.config(text=t(lang, "thresholds_hint"))
             self._host_hint_label.config(text=t(lang, "host_hint"))
-            self._settings_http_label.config(text=http_text)
             self.theme_label.config(text=t(lang, "theme"))
             for mode, btn in self._theme_buttons.items():
                 btn.config(text=t(lang, f"theme_{mode}"))
             self._theme_hint_label.config(text=t(lang, "theme_hint"))
+            self._set_pill_tone(self.ws_label, "ok" if self.ws.connected else "warn")
             with self._snap_lock:
                 snap = self._snapshot
-            if snap is None or snap.soc is None:
-                self._soc_sub_label.config(text=t(lang, "battery_no_data"))
-            elif snap.state == STATE_FAILED:
-                self._soc_sub_label.config(text=t(lang, "battery_retained"))
+                pending = self._target_pending
+            if not pending and snap is not None:
+                self._render_snapshot(snap, lang)
             else:
-                self._soc_sub_label.config(text="")
+                self._render_empty_snapshot(lang)
             if self._tray is not None and getattr(self._tray, "visible", False):
-                self._tray.title = self._tray_title(lang, self._tray_soc)
+                try:
+                    self._tray.title = self._tray_title(lang, getattr(self, "_tray_soc", None))
+                    self._tray.update_menu()
+                except (OSError, RuntimeError):
+                    pass
             self._schedule_sync_scrollregion()
         else:
             # テスト用の最小モック互換
@@ -1648,155 +1724,203 @@ class App:
                 else:
                     self.notifier.pause()  # 停止時休止、復帰時再開
 
+    def _render_empty_snapshot(self, lang: str) -> None:
+        self.progress["value"] = 0
+        self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
+        self._soc_sub_label.config(text=t(lang, "battery_no_data"))
+        if isinstance(getattr(self, "progress", None), BatteryGauge):
+            self.progress.set_reading(None, STATE_UNSET, self.settings.thresholds)
+        self.conn_label.config(text=t(lang, "state_unset"))
+        self._conn_tone = "neutral"
+        self._set_pill_tone(self.conn_label, "neutral")
+        self.updated_label.config(text=t(lang, "last_update") + ": -")
+        self.mdns_name_label.config(text=t(lang, "mdns_name") + ": -")
+        self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_none"))
+        self.ip_match_label.config(text=t(lang, "ip_unknown"))
+        self.verified_ip_label.config(text=t(lang, "verified_ip") + ": -")
+        self.diag_line_label.config(text="-")
+
+    def _render_snapshot(self, snap: BatterySnapshot, lang: str) -> None:
+        if getattr(self, "_styled_ui", False) is True:
+            if snap.soc is not None:
+                self.progress["value"] = snap.soc
+                _, _, val_color = _soc_gauge_colors(snap.soc, snap.state, self._palette)
+                self.battery_label.config(text=f"{snap.soc}%", fg=val_color)
+                self._soc_sub_label.config(
+                    text=t(lang, "battery_retained") if snap.state == STATE_FAILED else ""
+                )
+            else:
+                self.progress["value"] = 0
+                self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
+                self._soc_sub_label.config(text=t(lang, "battery_no_data"))
+        else:
+            if snap.soc is not None:
+                # 失効前の保持残量（STATE_FAILED含む）も言語切替後に再描画する
+                self.progress["value"] = snap.soc
+                self.battery_label.config(
+                    text=f"{t(lang, 'battery')}: {snap.soc}%"
+                    + (f" (FW {snap.version})" if snap.version else "")
+                )
+            else:
+                self.progress["value"] = 0
+                self.battery_label.config(text=f"{t(lang, 'battery')}: -")
+
+        if isinstance(getattr(self, "progress", None), BatteryGauge):
+            self.progress.set_reading(snap.soc, snap.state, self.settings.thresholds)
+
+        state_text = {
+            STATE_OK: t(lang, "state_ok"),
+            STATE_FAILED: t(lang, "state_failed"),
+            STATE_EXPIRED: t(lang, "state_expired"),
+            STATE_UNSET: t(lang, "state_unset"),
+        }[snap.state]
+        self.conn_label.config(text=state_text)
+        self._conn_tone = {
+            STATE_OK: "ok",
+            STATE_FAILED: "warn",
+            STATE_EXPIRED: "err",
+            STATE_UNSET: "neutral",
+        }[snap.state]
+        if getattr(self, "_styled_ui", False) is True:
+            self._set_pill_tone(self.conn_label, self._conn_tone)
+
+        # 最終更新は成功時の壁時計時刻。失敗・失効中は最後の成功時刻のまま（誤上書きしない）
+        self.fw_current.config(text=t(lang, "fw_current") + ": " + (snap.version or "-"))
+        if snap.success_wall is None:
+            self.updated_label.config(text=t(lang, "last_update") + ": -")
+        else:
+            wall = snap.success_wall
+            self.updated_label.config(
+                text=t(lang, "last_update") + ": " + wall.strftime("%H:%M:%S")
+            )
+        # MDNS設定名・名前解決・IP一致を別々に更新（失敗は消失と断定しない）
+        if snap.mdns_name is None:
+            self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + t(lang, "mdns_name_missing"))
+        elif snap.mdns_name == "":
+            self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + t(lang, "mdns_name_empty"))
+        else:
+            self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + snap.mdns_name)
+        if snap.mdns_name is None or snap.mdns_name == "":
+            # 空名は「設定名なし」として表示（失敗とは区別。③）
+            self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_none"))
+        elif snap.resolved_ip:
+            self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_ok", ip=snap.resolved_ip))
+        else:
+            self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_failed"))
+        ip_text = {
+            IP_MATCH: t(lang, "ip_match"),
+            IP_MISMATCH: t(lang, "ip_mismatch"),
+            IP_UNKNOWN: t(lang, "ip_unknown"),
+        }[snap.ip_match]
+        self.ip_match_label.config(text=ip_text)
+        self.verified_ip_label.config(
+            text=t(lang, "verified_ip") + ": " + (snap.verified_ip or "-")
+        )
+        self.settings_button.config(
+            state=tk.NORMAL if snap.verified_ip else tk.DISABLED
+        )
+        # 診断行（表示中の値のみ。秘密情報・生値を含めない）
+        self.diag_line_label.config(text=" | ".join([
+            state_text,
+            t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped"),
+            ip_text,
+            self._local_http_status_text(lang),
+        ]))
+
     def _ui_tick(self) -> None:
         stop = getattr(self, "_stop", None)
         if stop is not None and stop.is_set():
             return
-        lang = self.settings.language
-        # ワーカー/pystrayスレッドの結果をメインスレッドで適用する
-        while True:
+        try:
+            lang = self.settings.language
+            # ワーカー/pystrayスレッドの結果をメインスレッドで適用する
+            while True:
+                try:
+                    fn = self._ui_events.get_nowait()
+                except queue.Empty:
+                    break
+                try:
+                    fn()
+                except Exception:
+                    pass
             try:
-                fn = self._ui_events.get_nowait()
-            except queue.Empty:
-                break
-            fn()
-        if self._want_show.is_set():
-            self._want_show.clear()
-            self.root.deiconify()
-            if getattr(self, "_styled_ui", False) is True:
-                _apply_windows_titlebar_theme(self.root, self._resolved_theme)
-                self._schedule_sync_scrollregion()
-            self.root.lift()
-        if self._want_quit.is_set():
-            self.root.quit()
-            return
+                if poll_activate_signal():
+                    self._want_show.set()
+            except Exception:
+                pass
+            if self._want_show.is_set():
+                self._want_show.clear()
+                self.root.deiconify()
+                if getattr(self, "_styled_ui", False) is True:
+                    _apply_windows_titlebar_theme(self.root, self._resolved_theme)
+                    self._schedule_sync_scrollregion()
+                self.root.lift()
+                try:
+                    self.root.attributes("-topmost", True)
+                    self.root.attributes("-topmost", False)
+                    self.root.focus_force()
+                except (AttributeError, tk.TclError):
+                    pass
+            if self._want_quit.is_set():
+                self.root.quit()
+                return
 
-        # 「システムに合わせる」設定時は OS テーマ切替に自動追従する
-        if getattr(self, "_styled_ui", False) is True and self.settings.theme == "system":
-            if detect_system_theme() != self._resolved_theme:
-                self._apply_theme()
+            now = time.monotonic()
+            # 「システムに合わせる」設定時は OS テーマ切替に自動追従する（1秒間隔で判定）
+            if getattr(self, "_styled_ui", False) is True and self.settings.theme == "system":
+                if now - getattr(self, "_last_theme_check", 0.0) >= 1.0:
+                    self._last_theme_check = now
+                    if detect_system_theme() != self._resolved_theme:
+                        self._apply_theme()
 
-        with self._snap_lock:
-            snap = self._snapshot
-        now = time.monotonic()
-        if not self._target_pending and snap is not None and now - self._last_display >= self.settings.display_interval_seconds:
-            self._last_display = now
-            if getattr(self, "_styled_ui", False) is True:
-                if snap.soc is not None:
-                    self.progress["value"] = snap.soc
-                    _, _, val_color = _soc_gauge_colors(snap.soc, snap.state, self._palette)
-                    self.battery_label.config(text=f"{snap.soc}%", fg=val_color)
-                    self._soc_sub_label.config(
-                        text=t(lang, "battery_retained") if snap.state == STATE_FAILED else ""
-                    )
-                else:
-                    self.progress["value"] = 0
-                    self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
-                    self._soc_sub_label.config(text=t(lang, "battery_no_data"))
-            else:
-                if snap.soc is not None:
-                    # 失効前の保持残量（STATE_FAILED含む）も言語切替後に再描画する
-                    self.progress["value"] = snap.soc
-                    self.battery_label.config(
-                        text=f"{t(lang, 'battery')}: {snap.soc}%"
-                        + (f" (FW {snap.version})" if snap.version else "")
-                    )
-                else:
-                    self.progress["value"] = 0
-                    self.battery_label.config(text=f"{t(lang, 'battery')}: -")
+            with self._snap_lock:
+                snap = self._snapshot
+            if not self._target_pending and snap is not None and now - self._last_display >= self.settings.display_interval_seconds:
+                self._last_display = now
+                self._render_snapshot(snap, lang)
 
-            if isinstance(getattr(self, "progress", None), BatteryGauge):
-                self.progress.set_reading(snap.soc, snap.state, self.settings.thresholds)
+            # トレイ残量更新（メインスレッド経路。可視化直後や変化時に即同期）
+            if (
+                not self._target_pending
+                and snap is not None
+                and self._tray is not None
+                and getattr(self._tray, "visible", False)
+                and snap.soc != getattr(self, "_tray_soc", None)
+            ):
+                try:
+                    self._tray.icon = self._tray_image(snap.soc)
+                    self._tray.title = self._tray_title(lang, snap.soc)
+                    self._tray_soc = snap.soc
+                except (OSError, RuntimeError):
+                    pass
 
-            state_text = {
-                STATE_OK: t(lang, "state_ok"),
-                STATE_FAILED: t(lang, "state_failed"),
-                STATE_EXPIRED: t(lang, "state_expired"),
-                STATE_UNSET: t(lang, "state_unset"),
-            }[snap.state]
-            self.conn_label.config(text=state_text)
-            self._conn_tone = {
-                STATE_OK: "ok",
-                STATE_FAILED: "warn",
-                STATE_EXPIRED: "err",
-                STATE_UNSET: "neutral",
-            }[snap.state]
-            if getattr(self, "_styled_ui", False) is True:
-                self._set_pill_tone(self.conn_label, self._conn_tone)
-
-            # 最終更新は成功時の壁時計時刻。失敗・失効中は最後の成功時刻のまま（誤上書きしない）
-            self.fw_current.config(text=t(lang, "fw_current") + ": " + (snap.version or "-"))
-            if snap.success_wall is None:
-                self.updated_label.config(text=t(lang, "last_update") + ": -")
-            else:
-                wall = snap.success_wall
-                self.updated_label.config(
-                    text=t(lang, "last_update") + ": " + wall.strftime("%H:%M:%S")
-                )
-            # MDNS設定名・名前解決・IP一致を別々に更新（失敗は消失と断定しない）
-            if snap.mdns_name is None:
-                self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + t(lang, "mdns_name_missing"))
-            elif snap.mdns_name == "":
-                self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + t(lang, "mdns_name_empty"))
-            else:
-                self.mdns_name_label.config(text=t(lang, "mdns_name") + ": " + snap.mdns_name)
-            if snap.mdns_name is None or snap.mdns_name == "":
-                # 空名は「設定名なし」として表示（失敗とは区別。③）
-                self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_none"))
-            elif snap.resolved_ip:
-                self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_ok", ip=snap.resolved_ip))
-            else:
-                self.mdns_resolve_label.config(text=t(lang, "mdns_resolve_failed"))
-            ip_text = {
-                IP_MATCH: t(lang, "ip_match"),
-                IP_MISMATCH: t(lang, "ip_mismatch"),
-                IP_UNKNOWN: t(lang, "ip_unknown"),
-            }[snap.ip_match]
-            self.ip_match_label.config(text=ip_text)
-            self.verified_ip_label.config(
-                text=t(lang, "verified_ip") + ": " + (snap.verified_ip or "-")
+            self.ws_label.config(
+                text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
             )
-            self.settings_button.config(
-                state=tk.NORMAL if snap.verified_ip else tk.DISABLED
-            )
-            # 診断行（表示中の値のみ。秘密情報・生値を含めない）
-            self.diag_line_label.config(text=" | ".join([
-                state_text,
-                t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped"),
-                ip_text,
-                self._local_http_status_text(lang),
-            ]))
-            # トレイ残量更新（メインスレッド経路。最終socの変化時のみ）
-            if self._tray is not None and self._tray.visible and snap.soc != self._tray_soc:
-                self._tray_soc = snap.soc
-                self._tray.icon = self._tray_image(snap.soc)
-                self._tray.title = self._tray_title(lang, snap.soc)
+            self._ws_tone = "ok" if self.ws.connected else "warn"
+            if getattr(self, "_styled_ui", False) is True:
+                self._set_pill_tone(self.ws_label, self._ws_tone)
 
-        self.ws_label.config(
-            text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
-        )
-        self._ws_tone = "ok" if self.ws.connected else "warn"
-        if getattr(self, "_styled_ui", False) is True:
-            self._set_pill_tone(self.ws_label, self._ws_tone)
+            self._sync_local_http_labels(lang)
 
-        http_text = self._local_http_status_text(lang)
-        self.local_http_label.config(text=http_text)
-        if getattr(self, "_styled_ui", False) is True:
-            self._settings_http_label.config(text=http_text)
-
-        # 任意の24時間ごとFW確認（既定OFF。未取得版の初回空振りは行わず、時刻も記録しない）
-        if self.settings.fw_auto_check and not self._target_pending:
-            current = snap.version if snap is not None else None
-            if current is not None:
-                now_dt = datetime.now()
-                if (
-                    self._last_fw_check is None
-                    or (now_dt - self._last_fw_check).total_seconds()
-                    >= self.settings.fw_check_interval_hours * 3600
-                ):
-                    self._last_fw_check = now_dt
-                    self._fw_check_worker(current)
-        self._ui_tick_id = self.root.after(1000, self._ui_tick)
+            # 任意の24時間ごとFW確認（既定OFF。未取得版の初回空振りは行わず、時刻も記録しない）
+            if self.settings.fw_auto_check and not self._target_pending:
+                current = snap.version if snap is not None else None
+                if current is not None:
+                    now_dt = datetime.now()
+                    if (
+                        self._last_fw_check is None
+                        or (now_dt - self._last_fw_check).total_seconds()
+                        >= self.settings.fw_check_interval_hours * 3600
+                    ):
+                        self._last_fw_check = now_dt
+                        self._fw_check_worker(current)
+        finally:
+            if (stop is None or not stop.is_set()) and not self._want_quit.is_set():
+                try:
+                    self._ui_tick_id = self.root.after(_UI_TICK_INTERVAL_MS, self._ui_tick)
+                except tk.TclError:
+                    self._ui_tick_id = None
 
     # --- アクション（UIスレッドで同期I/Oしない。ワーカースレッド＋queue適用） ---
     def test_connection(self) -> None:
@@ -1806,7 +1930,9 @@ class App:
     def _show_test(self, state: str) -> None:
         self.conn_btn.config(state=tk.NORMAL)
         self._last_display = float("-inf")
-        self.status_line.config(text=t(self.settings.language, "state_" + state))
+        key = "state_" + state
+        self._status_key = key
+        self.status_line.config(text=t(self.settings.language, key))
         tone = {
             STATE_OK: "ok",
             STATE_FAILED: "warn",
@@ -1821,9 +1947,9 @@ class App:
             ok = self.ws.send_notification(t(lang, "button_notify_test"))
 
             def apply() -> None:
-                self.status_line.config(
-                    text=t(lang, "xsoverlay_running" if ok else "xsoverlay_stopped")
-                )
+                key = "xsoverlay_running" if ok else "xsoverlay_stopped"
+                self._status_key = key
+                self.status_line.config(text=t(self.settings.language, key))
                 self._set_status_tone("ok" if ok else "warn")
 
             self._post(apply)
@@ -1837,11 +1963,13 @@ class App:
             snap = self._snapshot
         ip = snap.verified_ip if snap else None
         if self._target_pending or not is_lan_ip_literal(ip):
+            self._status_key = "settings_no_verified"
             self.status_line.config(text=t(lang, "settings_no_verified"))
             self._set_status_tone("warn")
             return
         url = f"http://{ip}:{self.settings.device_port}/"
         if not webbrowser.open(url):
+            self._status_key = "settings_no_verified"
             self.status_line.config(text=t(lang, "settings_no_verified"))
             self._set_status_tone("warn")
 
@@ -1904,15 +2032,18 @@ class App:
         try:
             thresholds = tuple(int(x.strip()) for x in raw.split(","))
         except ValueError:
+            self._status_key = "save_error"
             self.status_line.config(text=t(lang, "save_error"))  # 保存中断してエラー表示
             self._set_status_tone("err")
             return
         if not thresholds or any(v < 0 or v >= 100 for v in thresholds):
+            self._status_key = "save_error"
             self.status_line.config(text=t(lang, "save_error"))
             self._set_status_tone("err")
             return
         host = self.host_var.get().strip()
         if host and parse_host(host) != host:
+            self._status_key = "host_error"
             self.status_line.config(text=t(lang, "host_error"))
             self._set_status_tone("err")
             return
@@ -1947,21 +2078,29 @@ class App:
         try:
             save_settings(s)
         except (OSError, ValueError):
+            self._status_key = "write_error"
             self.status_line.config(text=t(lang, "write_error"))
             self._set_status_tone("err")
             return
         previous = self.settings
         self.threshold_var.set(", ".join(map(str, s.thresholds)))
-        from .auto_start import disable, enable
+        from .auto_start import disable, enable, registered_here, registered_minimized
 
         if s.auto_start:
             registered = enable(minimized=True) if s.auto_start_minimized else enable()
         else:
             registered = disable()
-        if not registered and s.auto_start:
-            # 自動起動の登録に失敗した場合は有効状態を保存し直してチェックも戻す
-            s.auto_start = False
-            self.auto_start_var.set(False)
+        if not registered:
+            # 自動起動の登録・解除に失敗した場合はレジストリ実態（または変更前設定）へ戻して保存し直す
+            if getattr(sys, "frozen", False):
+                s.auto_start = registered_here()
+                s.auto_start_minimized = registered_minimized() if s.auto_start else previous.auto_start_minimized
+            else:
+                s.auto_start = previous.auto_start
+                s.auto_start_minimized = previous.auto_start_minimized
+            self.auto_start_var.set(s.auto_start)
+            if hasattr(self, "auto_start_minimized_var"):
+                self.auto_start_minimized_var.set(s.auto_start_minimized)
             if getattr(self, "_styled_ui", False) is True:
                 self._sync_auto_start_minimized_state()
             try:
@@ -1988,15 +2127,15 @@ class App:
         with self._snap_lock:
             self._target_pending = changed
         self._commands.put(apply_settings)
+        http_ok = True
         if self.local_http is not None:
             if s.local_http_enabled:
-                self.local_http.start()
+                http_ok = self.local_http.start()
+            elif hasattr(self.local_http, "stop_async"):
+                self.local_http.stop_async()
             else:
                 self.local_http.stop()
-            http_text = self._local_http_status_text(lang)
-            self.local_http_label.config(text=http_text)
-            if getattr(self, "_styled_ui", False) is True:
-                self._settings_http_label.config(text=http_text)
+            self._sync_local_http_labels(lang)
         if isinstance(getattr(self, "progress", None), BatteryGauge):
             with self._snap_lock:
                 snap = self._snapshot
@@ -2009,13 +2148,21 @@ class App:
             self._thresholds_summary_label.config(
                 text=_alerts_summary_text(lang, s.thresholds)
             )
-        self.status_line.config(text=t(lang, "settings_saved" if registered else "startup_error"))
-        self._set_status_tone("ok" if registered else "warn")
+        if not registered:
+            status_key, tone = "startup_error", "warn"
+        elif not http_ok:
+            status_key, tone = "local_http_conflict", "warn"
+        else:
+            status_key, tone = "settings_saved", "ok"
+        self._status_key = status_key
+        self.status_line.config(text=t(lang, status_key))
+        self._set_status_tone(tone)
 
     def destroy(self) -> None:
         """保留中のタイマーとワーカースレッドを停止し、ウィンドウを安全に破棄する。"""
         self._stop.set()
         self._commands.put(None)
+        close_activate_signal()
         if getattr(self, "_ui_tick_id", None) is not None:
             try:
                 self.root.after_cancel(self._ui_tick_id)
@@ -2060,6 +2207,7 @@ class App:
         finally:
             self._stop.set()
             self._commands.put(None)
+            close_activate_signal()
             if self._ui_tick_id is not None:
                 try:
                     self.root.after_cancel(self._ui_tick_id)
@@ -2072,6 +2220,14 @@ class App:
                 except tk.TclError:
                     pass
                 self._scroll_idle_id = None
+            try:
+                self.root.withdraw()
+            except (AttributeError, tk.TclError):
+                pass
+            try:
+                self.root.destroy()
+            except (AttributeError, tk.TclError):
+                pass
             if self.local_http is not None:
                 self.local_http.stop()
             if tray is not None:
@@ -2100,8 +2256,8 @@ class App:
 
         lang = self.settings.language
         menu = pystray.Menu(
-            pystray.MenuItem(t(lang, "tray_open"), open_icon, default=True),
-            pystray.MenuItem(t(lang, "tray_quit"), quit_icon),
+            pystray.MenuItem(lambda _item: t(self.settings.language, "tray_open"), open_icon, default=True),
+            pystray.MenuItem(lambda _item: t(self.settings.language, "tray_quit"), quit_icon),
         )
         # Icon に渡すのは PIL.Image インスタンス（関数そのものを渡すと起動失敗。②）
         tray = pystray.Icon(

@@ -13,11 +13,15 @@ import os
 import tempfile
 
 MUTEX_NAME = "FTBatteryLink.SingleInstance"
+ACTIVATE_EVENT_NAME = "FTBatteryLink.ShowWindow"
 
 ERROR_ALREADY_EXISTS = 183
+EVENT_MODIFY_STATE = 0x0002
+WAIT_OBJECT_0 = 0x00000000
 
 LEGACY_MUTEX = "FTBatteryBridge.SingleInstance"
 _mutex_handles: list[int] = []
+_activate_event: int | None = None
 _lock_file: str | None = None
 
 
@@ -35,6 +39,14 @@ def _bind_types(k32) -> None:
 
     k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
     k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.CreateEventW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.CreateEventW.restype = wintypes.HANDLE
+    k32.OpenEventW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.OpenEventW.restype = wintypes.HANDLE
+    k32.SetEvent.argtypes = [wintypes.HANDLE]
+    k32.SetEvent.restype = wintypes.BOOL
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.WaitForSingleObject.restype = wintypes.DWORD
     k32.CloseHandle.argtypes = [wintypes.HANDLE]
     k32.CloseHandle.restype = wintypes.BOOL
 
@@ -71,13 +83,64 @@ def acquire(name: str = MUTEX_NAME) -> bool:
     return True
 
 
+def listen_activate_signal(event_name: str = ACTIVATE_EVENT_NAME) -> bool:
+    """既存ウィンドウ復元用の名前付きイベントを作成する（Windows のみ）。"""
+    global _activate_event
+    if os.name != "nt":
+        return False
+    if _activate_event:
+        return True
+    k32 = _kernel32()
+    _bind_types(k32)
+    event = k32.CreateEventW(None, False, False, event_name)
+    if event:
+        _activate_event = event
+        return True
+    return False
+
+
+def close_activate_signal() -> None:
+    """ウィンドウ復元イベントハンドルを閉じる。"""
+    global _activate_event
+    if os.name == "nt" and _activate_event:
+        k32 = _kernel32()
+        _bind_types(k32)
+        k32.CloseHandle(_activate_event)
+        _activate_event = None
+
+
+def signal_existing(event_name: str = ACTIVATE_EVENT_NAME) -> bool:
+    """既に起動中のインスタンスへウィンドウ復元シグナルを送る（Windows のみ）。"""
+    if os.name != "nt":
+        return False
+    k32 = _kernel32()
+    _bind_types(k32)
+    handle = k32.OpenEventW(EVENT_MODIFY_STATE, False, event_name)
+    if not handle:
+        return False
+    try:
+        return bool(k32.SetEvent(handle))
+    finally:
+        k32.CloseHandle(handle)
+
+
+def poll_activate_signal() -> bool:
+    """ウィンドウ復元シグナルが届いていれば True（自動リセット・非ブロッキング）。"""
+    if os.name != "nt" or not _activate_event:
+        return False
+    k32 = _kernel32()
+    _bind_types(k32)
+    return k32.WaitForSingleObject(_activate_event, 0) == WAIT_OBJECT_0
+
+
 def release() -> None:
     global _lock_file
-    if os.name == "nt" and _mutex_handles:
+    if os.name == "nt":
         k32 = _kernel32()
         _bind_types(k32)
         while _mutex_handles:
             k32.CloseHandle(_mutex_handles.pop())
+        close_activate_signal()
     if _lock_file is not None:
         try:
             os.unlink(_lock_file)
