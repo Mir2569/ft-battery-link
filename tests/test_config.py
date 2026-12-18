@@ -55,3 +55,14 @@ def test_local_http_enabled_default_and_validation(tmp_path):
     assert load_settings(p).local_http_enabled is False
     p.write_text(json.dumps({"local_http_enabled": True}), encoding="utf-8")
     assert load_settings(p).local_http_enabled is True
+
+
+def test_theme_default_roundtrip_and_validation(tmp_path):
+    assert Settings().theme == "system"
+    p = tmp_path / "settings.json"
+    for mode in ("dark", "light", "system"):
+        save_settings(Settings(theme=mode), p)
+        assert load_settings(p).theme == mode
+    for bad in ("sepia", 123, True, None):
+        p.write_text(json.dumps({"theme": bad}), encoding="utf-8")
+        assert load_settings(p).theme == "system"

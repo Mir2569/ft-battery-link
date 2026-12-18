@@ -21,7 +21,7 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - While XSOverlay runs: fetch every 30s, display refresh every 15s, data expires after 75s
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart
 - Firmware check: current version, verified latest version, verified date, manual check, optional check every 24h (default OFF). Only source-verified entries are treated as latest; otherwise "Cannot verify"
-- JA/EN GUI: battery bar, connection/XSOverlay/wrist-display status, last update, FW fields, threshold editing, connection/notification tests, settings save, diagnostics
+- JA/EN GUI: system-following/dark/light theme switching, large color-coded battery percentage & custom threshold-marked battery gauge, connection/XSOverlay/wrist-display status, last update, Overview/Settings tabs with enlarged active tab header, FW fields, threshold editing, connection/notification tests, settings save, diagnostics, and original face+battery window/tray/EXE icons
 - Local HTTP compat (optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`. Never includes IP, settings, firmware version, or credentials. Does not add a wrist entry on its own
 - Tray resident, single-instance guard, optional auto-start (default OFF)
 
@@ -44,7 +44,9 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 - `fw.py`: FW check via source-verified registry (empty registry shows "Cannot verify")
 - `xsoverlay.py`: official XSOverlay WebSocket (notifications only; wrist-list addition held)
 - `local_http.py`: loopback-only local HTTP server for compat display (optional, default OFF, `127.0.0.1:42137/ft`, integer SOC or `null` only)
-- `gui.py`: JA/EN GUI, optional tray residency, device settings button
+- `gui.py`: JA/EN GUI (system/dark/light themes, custom battery gauge, tabbed layout), optional tray residency, device settings button
+- `icons.py`: original icon renderer (generic face+battery multi-size ICO/PNG app icon and dynamic battery tray icon)
+- `assets/`: original application icon assets (`app_icon.ico` / `app_icon.png`)
 - `i18n.py`: JA/EN string table (public docs contain no local work info)
 - `single_instance.py`: single-instance guard (Windows named mutex)
 - `auto_start.py`: optional auto-start (touches HKCU Run only when the user explicitly enables it)
@@ -54,9 +56,9 @@ An unofficial personal app for Windows 10/11 x64 that shows the NareFace (NareTr
 
 1. Obtain `ft-battery-bridge.zip` and `SHA256SUMS.txt`; verify the SHA256
 2. Extract the entire ZIP including lib and run `ft-battery-bridge.exe` (no Python required)
-3. Settings are created at `%APPDATA%\FTBatteryBridge\settings.json` when you first click Save settings
-4. If auto-discovery fails, enter a LAN IP or hostname under Manual host and save. Clear it to resume discovery
-5. Use the language button to switch between Japanese and English. Enter comma-separated integer thresholds from 0 to 99. The reactivation level automatically adjusts above the highest threshold
+3. Settings are created at `%APPDATA%\FTBatteryBridge\settings.json` when you first click Save settings on the Settings tab
+4. If auto-discovery fails, enter a LAN IP or hostname under Manual host on the Settings tab and save. Clear it to resume discovery
+5. Use the top-right language button to switch between Japanese and English. Enter comma-separated integer thresholds from 0 to 99. The reactivation level automatically adjusts above the highest threshold
 6. Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
 
 Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverlay connections and settings saves disabled. Close the window to exit preview.
@@ -65,9 +67,9 @@ Run `ft-battery-bridge.exe --preview` to inspect the GUI with device and XSOverl
 
 Intended for environments that already have a compatible display client reading `http://127.0.0.1:42137/ft`. By itself, this feature does not add an entry to XSOverlay's wrist battery list and never modifies XSOverlay files or ships/applies unofficial patches.
 
-- **Enable / migrate from a legacy bridge**: Stop any legacy bridge using `127.0.0.1:42137` first, then turn ON "Local HTTP compat" in the GUI and click Save settings
-- **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the GUI Manual host field
-- **Disable**: Turn OFF the checkbox in the GUI and click Save settings to stop listening and release port `42137` immediately (also released on exit)
+- **Enable / migrate from a legacy bridge**: Stop any legacy bridge using `127.0.0.1:42137` first, then turn ON "Local HTTP compat" on the Settings tab and click Save settings
+- **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the Manual host field on the Settings tab
+- **Disable**: Turn OFF the checkbox on the Settings tab and click Save settings to stop listening and release port `42137` immediately (also released on exit)
 - **Status meanings**:
   - `waiting for reads`: listening, no recent `GET /ft` read yet
   - `recent read (verify HMD display separately)`: indicates a successful `GET /ft` response only, distinct from verifying actual HMD rendering
