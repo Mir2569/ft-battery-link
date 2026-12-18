@@ -123,7 +123,12 @@ def test_tray(monkeypatch):
     tray = app._make_tray()
     tray.run_detached.call_args.kwargs["setup"](tray)
     assert isinstance(icon.call_args.args[1], gui.Image.Image)
-    assert app._tray_image(100).getpixel((8, 7)) == (40, 40, 40)
+    img100 = app._tray_image(100)
+    img_none = app._tray_image(None)
+    assert img100.size == (64, 64) and img100.mode == "RGBA"
+    # soc=100 でも顔領域（上部）やバッテリー上枠外に充填色の緑がはみ出さない
+    assert img100.getpixel((32, 14))[1] < 60
+    assert img100.getpixel((30, 43)) != img_none.getpixel((30, 43))
     app._hide_to_tray()
     app.root.withdraw.assert_called_once()
     for item in icon.call_args.args[3].items:

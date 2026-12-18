@@ -26,6 +26,8 @@ DEFAULT_XSOVERLAY_WS_URL = "ws://localhost:42070/?client=FTBatteryBridge"
 # 手首の電池一覧へのカスタム追加は公式APIで確認できていないため既定無効（保留）
 WRIST_BATTERY_API_AVAILABLE = False
 
+VALID_THEMES = ("system", "dark", "light")
+
 
 def _is_loopback_ws_url(url: object) -> bool:
     """ws:// スキームかつループバックホストのみ受理（外部送信防止）。
@@ -72,6 +74,7 @@ class Settings:
     auto_start: bool = False  # 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU実行）
     local_http_enabled: bool = False  # 互換ローカルHTTP提供（127.0.0.1:42137・既定OFF）
     fw_registry_path: str = ""  # 空なら同梱レジストリを使用
+    theme: str = "system"  # "system" | "dark" | "light"
 
     def validated(self) -> "Settings":
         """型不正・許容範囲外の値を既定値へ正規化する。"""
@@ -83,6 +86,8 @@ class Settings:
 
         if s["language"] not in ("ja", "en"):
             s["language"] = d.language
+        if s["theme"] not in VALID_THEMES:
+            s["theme"] = d.theme
         for key in ("device_host", "baballonia_settings_path", "fw_registry_path"):
             if not isinstance(s[key], str):
                 s[key] = getattr(d, key)

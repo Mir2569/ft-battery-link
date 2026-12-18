@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #32 GUI をシステム連動/ダーク/ライトのテーマ切替対応（常時表示ヒーローカード＋閾値マーカー付きカスタム残量ゲージ＋開いているタブ見出しを大きく強調した「状態・詳細」「設定」の2タブ構成）へ刷新し、自作の汎用「顔＋バッテリー」アイコンを作成してウィンドウ・タスクバー・トレイ・EXE アプリアイコンへ設定。Redesigned the GUI with system-following/dark/light theme switching (always-visible hero card, custom threshold-marked battery gauge, and Overview/Settings tabs with enlarged active tab header) and created original face+battery icon assets applied to the window, taskbar, system tray, and EXE.
+
 - #25 既存手首表示互換用に `127.0.0.1:42137` (`GET /ft`) で残量数値のみ返す任意のローカル HTTP 機能（既定 OFF）を追加。Added an optional (default OFF) loopback HTTP server at `127.0.0.1:42137` (`GET /ft`) exposing only the battery integer or `null` for compatible wrist-display clients.
 
 - #23 接続失敗中の言語切替で保持残量を維持し、自動起動登録失敗時は `auto_start` 設定を戻すように修正。Preserved retained battery display on language toggle during connection failure and reverted `auto_start` setting when startup registration fails.

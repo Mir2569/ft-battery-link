@@ -5,7 +5,10 @@ a = Analysis(
     ['run.py'],
     pathex=['src'],
     binaries=[],
-    datas=[('src/ft_battery_bridge/data', 'ft_battery_bridge/data')],
+    datas=[
+        ('src/ft_battery_bridge/data', 'ft_battery_bridge/data'),
+        ('src/ft_battery_bridge/assets', 'ft_battery_bridge/assets'),
+    ],
     hiddenimports=['six', 'six.moves', 'websockets.asyncio.client'],
     hookspath=[],
     hooksconfig={},
@@ -35,4 +38,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon='src/ft_battery_bridge/assets/app_icon.ico',
 )
