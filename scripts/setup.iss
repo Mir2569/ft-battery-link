@@ -1,20 +1,20 @@
-﻿#define AppExe "ft-battery-bridge.exe"
+﻿#define AppExe "ft-battery-link.exe"
 #define RunKey "Software\Microsoft\Windows\CurrentVersion\Run"
 
 [Setup]
-AppId=FTBatteryBridge
-AppName=FT Battery Bridge
+AppId=FTBatteryLink
+AppName=FT Battery Link
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\FT Battery Bridge
+DefaultDirName={localappdata}\Programs\FT Battery Link
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
-AppMutex=FTBatteryBridge.SingleInstance
-SetupIconFile=..\src\ft_battery_bridge\assets\app_icon.ico
+AppMutex=FTBatteryLink.SingleInstance,FTBatteryBridge.SingleInstance
+SetupIconFile=..\src\ft_battery_link\assets\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
-OutputBaseFilename=FT-Battery-Bridge-Setup
+OutputBaseFilename=FT-Battery-Link-Setup
 WizardStyle=modern
 
 [Languages]
@@ -22,6 +22,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"; LicenseFile: "{#Payload}\..\li
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"; LicenseFile: "{#Payload}\..\license.ja.txt"
 
 [CustomMessages]
+ja.LegacyInstalled=FT Battery Bridge をトレイから終了し、Windows の設定からアンインストールしてください。データ削除は「いいえ」を選び、このセットアップを再実行してください。初回起動時に設定を引き継ぎます。
+en.LegacyInstalled=Quit FT Battery Bridge from the tray and uninstall it in Windows Settings. Choose No when asked to delete data, then run this setup again. Settings will transfer on first launch.
 en.Options=Shortcuts and startup
 ja.Options=ショートカットと自動起動
 en.Prompt=Choose options for your Windows account.
@@ -30,14 +32,14 @@ en.StartMenu=Add to the Start menu
 ja.StartMenu=スタートメニューに追加する
 en.Desktop=Create a desktop shortcut
 ja.Desktop=デスクトップにショートカットを作成する
-en.Startup=Start FT Battery Bridge at sign-in
-ja.Startup=Windowsへのサインイン時にFT Battery Bridgeを起動する
+en.Startup=Start FT Battery Link at sign-in
+ja.Startup=Windowsへのサインイン時にFT Battery Linkを起動する
 en.RemoveData=Delete settings and the remembered device address? Portable copies share this data.
 ja.RemoveData=設定と記憶した機器のアドレスも削除しますか？ ポータブル版でも同じデータを使用します。
 en.RemoveError=Some user data could not be removed.
 ja.RemoveError=一部のユーザーデータを削除できませんでした。
-en.StartupRemoveError=Could not remove the FT Battery Bridge auto-start entry.
-ja.StartupRemoveError=FT Battery Bridge の自動起動登録を解除できませんでした。
+en.StartupRemoveError=Could not remove the FT Battery Link auto-start entry.
+ja.StartupRemoveError=FT Battery Link の自動起動登録を解除できませんでした。
 en.OptionOn=On
 ja.OptionOn=オン
 en.OptionOff=Off
@@ -47,31 +49,38 @@ ja.OptionOff=オフ
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [InstallDelete]
-Type: files; Name: "{userprograms}\FT Battery Bridge.lnk"; Check: RemoveMenu
-Type: files; Name: "{userdesktop}\FT Battery Bridge.lnk"; Check: RemoveDesktop
+Type: files; Name: "{userprograms}\FT Battery Link.lnk"; Check: RemoveMenu
+Type: files; Name: "{userdesktop}\FT Battery Link.lnk"; Check: RemoveDesktop
 
 [Icons]
-Name: "{userprograms}\FT Battery Bridge"; Filename: "{app}\{#AppExe}"; Check: AddMenu
-Name: "{userdesktop}\FT Battery Bridge"; Filename: "{app}\{#AppExe}"; Check: AddDesktop
+Name: "{userprograms}\FT Battery Link"; Filename: "{app}\{#AppExe}"; Check: AddMenu
+Name: "{userdesktop}\FT Battery Link"; Filename: "{app}\{#AppExe}"; Check: AddDesktop
 
 [Registry]
-Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryBridge"; ValueData: """{app}\{#AppExe}"""; Check: StartAtLoginNormal
-Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryBridge"; ValueData: """{app}\{#AppExe}"" --minimized"; Check: StartAtLoginMinimized
-Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "FTBatteryBridge"; Flags: deletevalue; Check: RemoveStartup
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryLink"; ValueData: """{app}\{#AppExe}"""; Check: StartAtLoginNormal
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "FTBatteryLink"; ValueData: """{app}\{#AppExe}"" --minimized"; Check: StartAtLoginMinimized
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "FTBatteryLink"; Flags: deletevalue; Check: RemoveStartup
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,FT Battery Bridge}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,FT Battery Link}"; Flags: postinstall nowait skipifsilent
 
 [Code]
 var
   OptionsPage: TInputOptionWizardPage;
   LastOptionsDir: String;
 
+function InitializeSetup: Boolean;
+begin
+  Result := not RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\FTBatteryBridge_is1');
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('LegacyInstalled'), mbError, MB_OK, IDOK);
+end;
+
 function RegisteredMinimizedForDir(Dir: String): Boolean;
 var
   Command: String;
 begin
-  Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryBridge', Command) and
+  Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryLink', Command) and
     (CompareText(Command, '"' + AddBackslash(Dir) + '{#AppExe}" --minimized') = 0);
 end;
 
@@ -79,7 +88,7 @@ function RegisteredForDir(Dir: String): Boolean;
 var
   Command: String;
 begin
-  Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryBridge', Command) and
+  Result := RegQueryStringValue(HKCU, '{#RunKey}', 'FTBatteryLink', Command) and
     ((CompareText(Command, '"' + AddBackslash(Dir) + '{#AppExe}"') = 0) or
      RegisteredMinimizedForDir(Dir));
 end;
@@ -98,7 +107,7 @@ end;
 procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpLicense then
-    Log('FTBatteryBridge: license page ready');
+    Log('FTBatteryLink: license page ready');
   { 初期化時は保存先が未確定。同じ保存先で前後した場合は手動選択を維持する }
   if CurPageID = OptionsPage.ID then
   begin
@@ -191,10 +200,10 @@ begin
   if CurUninstallStep <> usPostUninstall then Exit;
   { 別の場所に登録されたポータブル版には触れない }
   if RegisteredForDir(ExpandConstant('{app}')) then
-    if not RegDeleteValue(HKCU, '{#RunKey}', 'FTBatteryBridge') then
+    if not RegDeleteValue(HKCU, '{#RunKey}', 'FTBatteryLink') then
       SuppressibleMsgBox(CustomMessage('StartupRemoveError'), mbError, MB_OK, IDOK);
   if UninstallSilent then Exit;
-  DataDir := ExpandConstant('{userappdata}\FTBatteryBridge');
+  DataDir := ExpandConstant('{userappdata}\FTBatteryLink');
   if not (FileExists(DataDir + '\settings.json') or FileExists(DataDir + '\state.json')) then Exit;
   if MsgBox(CustomMessage('RemoveData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
   begin

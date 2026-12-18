@@ -82,8 +82,8 @@ class XSOverlayClient:
 
     def __init__(
         self,
-        url: str = "ws://localhost:42070/?client=FTBatteryBridge",
-        sender: str = "FTBatteryBridge",
+        url: str = "ws://localhost:42070/?client=FTBatteryLink",
+        sender: str = "FTBatteryLink",
         reconnect_interval: float = 10.0,
         on_status=None,
         icon_base64: str | None = None,

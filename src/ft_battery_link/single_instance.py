@@ -12,11 +12,12 @@ from __future__ import annotations
 import os
 import tempfile
 
-MUTEX_NAME = "FTBatteryBridge.SingleInstance"
+MUTEX_NAME = "FTBatteryLink.SingleInstance"
 
 ERROR_ALREADY_EXISTS = 183
 
-_mutex_handle = None
+LEGACY_MUTEX = "FTBatteryBridge.SingleInstance"
+_mutex_handles: list[int] = []
 _lock_file: str | None = None
 
 
@@ -40,22 +41,24 @@ def _bind_types(k32) -> None:
 
 def acquire(name: str = MUTEX_NAME) -> bool:
     """起動権を得れば True。既に起動なら False。"""
-    global _mutex_handle, _lock_file
+    global _lock_file
     if os.name == "nt":
         import ctypes
 
         k32 = _kernel32()
         _bind_types(k32)
-        handle = k32.CreateMutexW(None, False, name)
-        if not handle:
-            return False
-        if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
-            # この呼び出しで作られたハンドルは必ず閉じる（mutex残存防止）
-            k32.CloseHandle(handle)
-            return False
-        _mutex_handle = handle
+        # 旧版が後から起動した場合にも二重起動を防ぐ。
+        handles = []
+        for key in ((name, LEGACY_MUTEX) if name == MUTEX_NAME else (name,)):
+            handle = k32.CreateMutexW(None, False, key)
+            if handle:
+                handles.append(handle)
+            if not handle or ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
+                for acquired in handles:
+                    k32.CloseHandle(acquired)
+                return False
+        _mutex_handles.extend(handles)
         return True
-
     # 非Windows: PIDを記した排他ロックファイル
     path = os.path.join(tempfile.gettempdir(), name)
     try:
@@ -69,12 +72,12 @@ def acquire(name: str = MUTEX_NAME) -> bool:
 
 
 def release() -> None:
-    global _mutex_handle, _lock_file
-    if os.name == "nt" and _mutex_handle is not None:
+    global _lock_file
+    if os.name == "nt" and _mutex_handles:
         k32 = _kernel32()
         _bind_types(k32)
-        k32.CloseHandle(_mutex_handle)
-        _mutex_handle = None
+        while _mutex_handles:
+            k32.CloseHandle(_mutex_handles.pop())
     if _lock_file is not None:
         try:
             os.unlink(_lock_file)

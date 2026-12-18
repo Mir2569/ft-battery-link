@@ -38,7 +38,7 @@ jobs:
           $env:PATH = "$inno;$env:PATH"
           python scripts/build.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($file in 'FT-Battery-Bridge-Setup.exe','FT-Battery-Bridge-Portable.zip') {
+          foreach ($file in 'FT-Battery-Link-Setup.exe','FT-Battery-Link-Portable.zip') {
             $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
             if ((Get-Content dist/SHA256SUMS.txt -Encoding UTF8) -notcontains "$hash  $file") {
               throw "Checksum mismatch for $file"
@@ -49,12 +49,12 @@ jobs:
         run: |
           foreach ($lang in 'ja','en') {
             $log = "$PWD\dist\setup-$lang.log"
-            $setup = Start-Process -FilePath .\dist\FT-Battery-Bridge-Setup.exe -ArgumentList "/LANG=$lang", "/LOG=`"$log`"" -PassThru
+            $setup = Start-Process -FilePath .\dist\FT-Battery-Link-Setup.exe -ArgumentList "/LANG=$lang", "/LOG=`"$log`"" -PassThru
             try {
               $ready = $false
               for ($i = 0; $i -lt 60 -and !$setup.HasExited; $i++) {
                 Start-Sleep -Milliseconds 500
-                if ((Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch 'FTBatteryBridge: license page ready' -Quiet)) {
+                if ((Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch 'FTBatteryLink: license page ready' -Quiet)) {
                   $ready = $true
                   break
                 }
@@ -75,8 +75,8 @@ jobs:
           }
       - uses: actions/upload-artifact@v7
         with:
-          name: ft-battery-bridge-windows
+          name: ft-battery-link-windows
           path: |
-            dist/FT-Battery-Bridge-Setup.exe
-            dist/FT-Battery-Bridge-Portable.zip
+            dist/FT-Battery-Link-Setup.exe
+            dist/FT-Battery-Link-Portable.zip
             dist/SHA256SUMS.txt

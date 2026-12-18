@@ -11,7 +11,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from ft_battery_bridge.icons import save_icon_assets
+from ft_battery_link.icons import save_icon_assets
 
 
 def main() -> int:

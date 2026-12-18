@@ -2,7 +2,7 @@ import socket
 
 import pytest
 
-from ft_battery_bridge import mdns
+from ft_battery_link import mdns
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-from ft_battery_bridge.engine import (
+from ft_battery_link.engine import (
     BatteryMonitor,
     IP_MATCH,
     IP_MISMATCH,
@@ -8,8 +8,8 @@ from ft_battery_bridge.engine import (
     STATE_OK,
     STATE_UNSET,
 )
-from ft_battery_bridge.fetch import FetchError
-from ft_battery_bridge.notify import SettingsNameNotifier, ThresholdNotifier
+from ft_battery_link.fetch import FetchError
+from ft_battery_link.notify import SettingsNameNotifier, ThresholdNotifier
 
 
 class FakeClock:

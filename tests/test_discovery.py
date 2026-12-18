@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from ft_battery_bridge import discovery
+from ft_battery_link import discovery
 
 
 @pytest.fixture(autouse=True)

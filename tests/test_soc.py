@@ -1,4 +1,4 @@
-from ft_battery_bridge.soc import PREFIX_BYTES, extract, validate_soc
+from ft_battery_link.soc import PREFIX_BYTES, extract, validate_soc
 
 
 def make_page(soc: str, ver: str | None, mdns: str | None = None) -> bytes:

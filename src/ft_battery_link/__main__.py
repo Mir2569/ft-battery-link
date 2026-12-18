@@ -15,6 +15,7 @@ from .discovery import default_settings_path, detect_host
 from .engine import BatteryMonitor
 from .gui import App
 from .local_http import LocalBatteryServer
+from .migration import migrate_legacy
 from .notify import SettingsNameNotifier, ThresholdNotifier
 from .single_instance import acquire, release
 from .state import load_verified_ip, save_verified_ip
@@ -35,6 +36,17 @@ def main() -> int:
 def _run() -> int:
     preview = "--preview" in sys.argv[1:]
     start_minimized = (not preview) and (MINIMIZED_FLAG in sys.argv[1:])
+    if not preview and not migrate_legacy():
+        from tkinter import messagebox
+
+        if not messagebox.askyesno(
+            "FT Battery Link",
+            "旧版のデータを一部移行できませんでした。次回起動時に再試行します。"
+            "このまま続けますか？ 新しく保存したデータが優先されます。\n\n"
+            "Some previous data could not be imported. We will retry on next launch. "
+            "Continue now? Newly saved data takes priority.",
+        ):
+            return 0
     settings = Settings(use_baballonia_detection=False) if preview else load_settings()
     if not preview and getattr(sys, "frozen", False):
         settings.auto_start = registered_here()

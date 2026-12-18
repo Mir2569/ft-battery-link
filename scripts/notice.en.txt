@@ -1,6 +1,6 @@
-About FT Battery Bridge
+About FT Battery Link
 
-FT Battery Bridge is an unofficial app developed by an individual. It is not endorsed or supported by NareMotion, XSOverlay, or Valve.
+FT Battery Link is an unofficial app developed by an individual. It is not endorsed or supported by NareMotion, XSOverlay, or Valve.
 
 The app reads the battery level and firmware version from NareFace on your LAN and sends notifications through XSOverlay. Settings and the last working device IP address are stored on this PC.
 
