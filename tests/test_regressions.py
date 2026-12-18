@@ -154,13 +154,23 @@ def test_preview(monkeypatch):
 
 
 def test_startup(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["app"])
     registry = MagicMock()
     monkeypatch.setitem(sys.modules, "winreg", registry)
     monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
     assert not auto_start.enable()
     assert auto_start.enable("X:/test app/app.exe")
     assert registry.SetValueEx.call_args.args[-1] == '"X:/test app/app.exe"'
     assert auto_start.disable()
+
+    # frozen=True の場合は DeleteValue が呼ばれることも確認
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    registry.QueryValueEx.return_value = (f'"{sys.executable}"', registry.REG_SZ)
+    assert auto_start.disable()
+    registry.DeleteValue.assert_called_once()
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+
     calls = Mock()
     for key in ("acquire", "release", "App", "XSOverlayClient"):
         monkeypatch.setattr(entry, key, getattr(calls, key))
@@ -168,6 +178,76 @@ def test_startup(monkeypatch):
     order = [c[0] for c in calls.mock_calls]
     assert order.index("App") < order.index("XSOverlayClient().start")
     assert order[-2:] == ["XSOverlayClient().stop", "release"]
+
+
+def test_main_entrypoint_branches_and_cleanup(monkeypatch, tmp_path):
+    # 1. acquire() == False なら signal_existing() のみ呼び出して即終了
+    with monkeypatch.context() as m:
+        m.setattr(entry, "acquire", lambda: False)
+        sig = MagicMock()
+        run_mock = MagicMock()
+        rel = MagicMock()
+        m.setattr(entry, "signal_existing", sig)
+        m.setattr(entry, "_run", run_mock)
+        m.setattr(entry, "release", rel)
+        assert entry.main() == 0
+        sig.assert_called_once()
+        run_mock.assert_not_called()
+        rel.assert_not_called()
+
+    # 2. _run(): notifier.pause() が ws.start() より前、local_http.start() 実行、app.run() 例外時も stop() 保証
+    monkeypatch.setattr(sys, "argv", ["app"])
+    monkeypatch.setattr(sys, "frozen", False, raising=False)
+    custom_cfg = tmp_path / "custom_baballonia.json"
+    monkeypatch.setattr(
+        entry,
+        "load_settings",
+        lambda: entry.Settings(
+            local_http_enabled=True,
+            use_baballonia_detection=True,
+            baballonia_settings_path=str(custom_cfg),
+        ),
+    )
+    order: list[str] = []
+    notifier_mock = MagicMock()
+    notifier_mock.pause.side_effect = lambda: order.append("notifier.pause")
+    monkeypatch.setattr(entry, "ThresholdNotifier", lambda *a, **k: notifier_mock)
+    ws_mock = MagicMock()
+    ws_mock.start.side_effect = lambda: order.append("ws.start")
+    ws_mock.stop.side_effect = lambda: order.append("ws.stop")
+    monkeypatch.setattr(entry, "XSOverlayClient", lambda *a, **k: ws_mock)
+    http_mock = MagicMock()
+    http_mock.start.side_effect = lambda: order.append("http.start") or True
+    http_mock.stop.side_effect = lambda: order.append("http.stop")
+    monkeypatch.setattr(entry, "LocalBatteryServer", lambda *a, **k: http_mock)
+    monitor_cls = MagicMock()
+    monkeypatch.setattr(entry, "BatteryMonitor", monitor_cls)
+    app_inst = MagicMock()
+    app_inst.run.side_effect = RuntimeError("gui crash")
+    monkeypatch.setattr(entry, "App", lambda *a, **k: app_inst)
+    detect_seen: list[object] = []
+    monkeypatch.setattr(entry, "detect_host", lambda p: detect_seen.append(p) or None)
+
+    with pytest.raises(RuntimeError, match="gui crash"):
+        entry._run()
+    assert order[:3] == ["notifier.pause", "ws.start", "http.start"]
+    assert order[-2:] == ["http.stop", "ws.stop"]
+    monitor_cls.call_args.kwargs["detect_fn"]()
+    assert detect_seen == [custom_cfg]
+
+    # 3. baballonia_settings_path 空時は default_settings_path() を使用
+    monkeypatch.setattr(
+        entry,
+        "load_settings",
+        lambda: entry.Settings(use_baballonia_detection=True, baballonia_settings_path=""),
+    )
+    default_p = tmp_path / "default_baballonia.json"
+    monkeypatch.setattr(entry, "default_settings_path", lambda: default_p)
+    app_inst.run.side_effect = None
+    detect_seen.clear()
+    assert entry._run() == 0
+    monitor_cls.call_args.kwargs["detect_fn"]()
+    assert detect_seen == [default_p]
 
 
 @pytest.fixture

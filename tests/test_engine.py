@@ -277,3 +277,54 @@ def test_detect_not_called_before_fetch_interval_and_retains_on_temp_none():
     failed = m.tick(clock.t)
     assert detect_calls == 2
     assert failed.state == STATE_FAILED and failed.soc == 99
+
+
+def test_recovery_soc_none_retention_non_lan_load_empty_mdns_and_expiry_boundary():
+    clock = FakeClock()
+    mdns_calls: list[str] = []
+    pages = iter([
+        (b'<script>window.__SOC=80; window.__VER="1.0.4c"; window.__MDNS="";</script>', "192.168.0.7"),
+        b"no-soc-here",
+        b"no-soc-here",
+        (b'<script>window.__SOC=75; window.__VER="1.0.5"; window.__MDNS="cam";</script>', "192.168.0.7"),
+    ])
+
+    def resolve(name: str):
+        mdns_calls.append(name)
+        return "192.168.0.7"
+
+    # load_verified が非 LAN IP を返した場合は破棄される
+    m = BatteryMonitor(
+        host="",
+        detect_fn=lambda: None,
+        fetch_fn=lambda h, p: next(pages),
+        clock=clock,
+        fetch_interval=30,
+        expire_seconds=75,
+        mdns_resolve=resolve,
+        load_verified=lambda: "8.8.8.8",
+    )
+    assert m.tick(clock.t).state == STATE_UNSET
+
+    # 正当なホストで成功（mdns="" なので resolve は呼ばれない）
+    m.set_target("192.168.0.7")
+    s1 = m.tick(clock.t)
+    assert s1.state == STATE_OK and s1.soc == 80 and mdns_calls == []
+
+    # ちょうど expire_seconds (75s) 時点は失効せず、直前失敗からの継続になる
+    clock.advance(30)
+    s2 = m.tick(clock.t)  # soc=None 応答
+    assert s2.state == STATE_FAILED and s2.soc == 80 and s2.version == "1.0.4c"
+
+    clock.advance(45)  # last_success からちょうど 75s
+    s3 = m.tick(clock.t)
+    assert s3.state == STATE_FAILED and s3.soc == 80
+
+    clock.advance(1)  # 76s -> 失効
+    s4 = m.tick(clock.t)
+    assert s4.state == STATE_EXPIRED and s4.soc is None
+
+    # EXPIRED から成功で STATE_OK へ復帰
+    clock.advance(30)
+    s5 = m.tick(clock.t)
+    assert s5.state == STATE_OK and s5.soc == 75 and s5.error is None and mdns_calls == ["cam"]

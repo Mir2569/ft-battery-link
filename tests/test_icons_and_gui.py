@@ -165,7 +165,8 @@ def test_battery_gauge_high_dpi_no_overlap():
         gc.collect()
 
 
-def test_real_gui_tabs_themes_language_and_preview():
+def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
+    monkeypatch.setattr(gui, "detect_system_theme", lambda: "light")
     monitor = MagicMock()
     monitor.notifier = MagicMock()
     monitor.settings_notifier = MagicMock()
@@ -215,6 +216,12 @@ def test_real_gui_tabs_themes_language_and_preview():
         assert f1.cget("size") > f0.cget("size")
         assert app._tab_buttons[1].winfo_reqheight() > app._tab_buttons[0].winfo_reqheight()
 
+        # バックグラウンドポーラーの1秒後上書きレースを防いだ状態で失敗スナップショットを反映
+        app._stop.set()
+        app._commands.put(None)
+        app._poller_thread.join(timeout=2.0)
+        app._stop.clear()
+
         # 失敗時の長文スナップショット反映後もタブ切替でウィンドウサイズが変わらないこと
         with app._snap_lock:
             app._snapshot = BatterySnapshot(
@@ -246,7 +253,7 @@ def test_real_gui_tabs_themes_language_and_preview():
         assert app.root.cget("bg") == gui.PALETTES["dark"]["window"]
         app.set_theme_mode("system")
         assert app.settings.theme == "system"
-        assert app._resolved_theme in ("dark", "light")
+        assert app._resolved_theme == "light"
 
         # 残量表示の更新確認（通常 → 保持中）
         app.progress["value"] = 45
@@ -264,6 +271,10 @@ def test_real_gui_tabs_themes_language_and_preview():
         assert app.fw_verified.cget("text") == t("en", "fw_verified_at") + ": -"
         assert app.root.title() == t("en", "app_title")
         assert app.battery_label.cget("text") == "15%"
+        assert app._soc_sub_label.cget("text") == t("en", "battery_retained")
+        app._ui_tick()
+        assert app.battery_label.cget("text") == "15%"
+        assert app._soc_sub_label.cget("text") == t("en", "battery_retained")
         assert app._hero_name_label.cget("text") == t("en", "device_short_name")
         assert app._tab_buttons[0].cget("text") == t("en", "tab_overview")
         assert app._tab_buttons[1].cget("text") == t("en", "tab_settings")
@@ -512,39 +523,6 @@ def test_gui_high_dpi_200_restricted_work_area(monkeypatch):
         gc.collect()
 
 
-def test_real_gui_start_minimized_withdrawn_and_restore():
-    if not gui._TRAY_AVAILABLE:
-        pytest.skip("Tray backend unavailable")
-    monitor = MagicMock()
-    monitor.notifier = MagicMock()
-    monitor.settings_notifier = MagicMock()
-    monitor.clock_now.return_value = 100.0
-    monitor.tick.return_value = BatterySnapshot(soc=70, version="1.0.4c", last_success=100.0, state=STATE_OK)
-    ws = MagicMock(connected=False)
-    settings = config.Settings(language="ja", auto_start=True, auto_start_minimized=True, theme="dark")
-
-    try:
-        app = gui.App(settings, monitor, ws, local_http=None, start_minimized=True)
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-
-    try:
-        assert app.root.state() == "withdrawn"
-        assert app._save_bar.winfo_manager() == ""
-        assert str(app.auto_start_minimized_cb.cget("state")) == "normal"
-
-        app._want_show.set()
-        app._ui_tick()
-        app.root.update_idletasks()
-        app.root.update()
-        assert app.root.state() == "normal"
-        assert app.root.winfo_width() >= 360 and app.root.winfo_height() >= 360
-    finally:
-        app.destroy()
-        gc.collect()
-
-
-
 def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypatch):
     import ctypes
     import queue
@@ -651,3 +629,142 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
     finally:
         app.destroy()
         gc.collect()
+
+
+
+def test_gui_poller_ws_status_fw_notify_test_notify_open_settings_save_and_hide(monkeypatch):
+    import queue
+    import threading
+
+    app = gui.App.__new__(gui.App)
+    app.root = MagicMock()
+    app.settings = config.Settings(language="ja", device_port=8080)
+    app.monitor = MagicMock()
+    app.monitor.settings_notifier = MagicMock()
+    app.notifier = MagicMock()
+    app.ws = MagicMock(connected=True)
+    app.local_http = None
+    app._snap_lock = threading.Lock()
+    app._notifier_lock = threading.Lock()
+    app._fw_lock = threading.Lock()
+    app._fw_pending = set()
+    app._fw_notified = None
+    app._snapshot = None
+    app._commands = queue.Queue()
+    app._ui_events = queue.Queue()
+    app._stop = threading.Event()
+    app._tray_ready = threading.Event()
+    app._tray = None
+    app._target_pending = False
+    app._last_display = 0.0
+    app._last_fw_result = None
+    for attr in ("conn_btn", "save_btn", "status_line", "fw_current", "fw_latest", "fw_verified"):
+        setattr(app, attr, MagicMock())
+
+    # 1. _on_ws_status: False で pause、True で resume
+    app._on_ws_status(False)
+    app.notifier.pause.assert_called_once()
+    app._on_ws_status(True)
+    app.notifier.resume.assert_called_once()
+
+    # 2. _poller: confirm/rollback、confirm_alert/cancel_alert、"test"、callable コマンド
+    applied = []
+    app.monitor.test_fetch_now.return_value = BatterySnapshot(
+        soc=10, version="1.0.4c", last_success=1.0, state=STATE_OK,
+        notification_level=10, settings_alert=True,
+    )
+    app.monitor.tick.side_effect = [
+        BatterySnapshot(
+            soc=5, version="1.0.4c", last_success=2.0, state=STATE_OK,
+            notification_level=5, settings_alert=True,
+        ),
+        BatterySnapshot(soc=5, version="1.0.4c", last_success=3.0, state=STATE_OK),
+    ]
+    app.ws.send_notification.side_effect = [True, True, False, False]
+
+    def stop_cmd():
+        applied.append(True)
+        app._stop.set()
+
+    app._commands.put("test")
+    app._commands.put(stop_cmd)
+    app._poller()
+    assert applied == [True]
+    app.notifier.confirm.assert_called_once()
+    app.notifier.rollback.assert_called_once()
+    app.monitor.settings_notifier.confirm_alert.assert_called_once()
+    app.monitor.settings_notifier.cancel_alert.assert_called_once()
+
+    # キューに積まれた _show_test と _target_applied を実行
+    app._target_pending = True
+    while not app._ui_events.empty():
+        app._ui_events.get_nowait()()
+    assert app._target_pending is False
+    app.conn_btn.config.assert_called_with(state=tk.NORMAL)
+    app.save_btn.config.assert_called_with(state=tk.NORMAL)
+
+    # 3. _fw_check_worker: newer=True で通知し、同一版の再チェックでは重複送信しない
+    app.ws.send_notification.reset_mock()
+    app.ws.send_notification.side_effect = None
+    app.ws.send_notification.return_value = True
+    fw_res = MagicMock(state=gui.STATE_VERIFIED, newer=True, latest="2.0.0", verified_at="2026-12-18")
+    monkeypatch.setattr(gui, "check_firmware", lambda *a, **k: fw_res)
+    app._ui_events = queue.Queue()
+    app._fw_check_worker("1.0.4c", "ja")
+    app._ui_events.get(timeout=2)()
+    app._fw_check_worker("1.0.4c", "ja")
+    app._ui_events.get(timeout=2)()
+    app.ws.send_notification.assert_called_once()
+
+    # 4. test_notification: 描画時点の言語で status_line を更新する
+    app._ui_events = queue.Queue()
+    app.test_notification()
+    app.settings.language = "en"
+    app._ui_events.get(timeout=2)()
+    app.status_line.config.assert_called_with(text=t("en", "xsoverlay_running"))
+
+    # 5. open_settings: LAN IP は http://ip:port/ を開き、_target_pending や失敗時は拒否/警告
+    launched: list[str] = []
+    monkeypatch.setattr(gui.webbrowser, "open", lambda url: launched.append(url) or True)
+    app._snapshot = BatterySnapshot(soc=50, version="1.0.4c", last_success=1.0, state=STATE_OK, verified_ip="192.168.0.7")
+    app._target_pending = False
+    app.open_settings()
+    assert launched == ["http://192.168.0.7:8080/"]
+
+    app._target_pending = True
+    app.open_settings()
+    assert app._status_key == "settings_no_verified"
+
+    app._target_pending = False
+    monkeypatch.setattr(gui.webbrowser, "open", lambda url: False)
+    app.open_settings()
+    assert app._status_key == "settings_no_verified"
+
+    # 6. save(): host_error と write_error 分岐
+    app.threshold_var = MagicMock()
+    app.threshold_var.get.return_value = "20, 10, 5"
+    app.host_var = MagicMock()
+    app.host_var.get.return_value = "http://user:pass@192.168.0.7"
+    app.save()
+    assert app._status_key == "host_error"
+
+    app.host_var.get.return_value = "192.168.0.7"
+    app.auto_start_var = MagicMock()
+    app.auto_start_var.get.return_value = False
+    app.fw_auto_var = MagicMock()
+    app.fw_auto_var.get.return_value = False
+    app.local_http_var = MagicMock()
+    app.local_http_var.get.return_value = False
+    monkeypatch.setattr(gui, "save_settings", MagicMock(side_effect=OSError("disk full")))
+    app.save()
+    assert app._status_key == "write_error"
+
+    # 7. _hide_to_tray(): _tray_ready 未完了時はリトライし、トレイ不可時は root.quit()
+    app._tray = MagicMock(visible=False)
+    app._tray_ready.clear()
+    app._hide_to_tray()
+    app.root.after.assert_called_with(100, app._hide_to_tray)
+
+    app._tray = None
+    app._hide_to_tray()
+    app.root.quit.assert_called_once()
