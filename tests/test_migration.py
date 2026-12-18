@@ -94,11 +94,16 @@ def test_legacy_mutex(monkeypatch):
     api = MagicMock()
     monkeypatch.setattr(single_instance, "_kernel32", lambda: api)
     monkeypatch.setattr(ctypes, "get_last_error", MagicMock(side_effect=[0, 183, 0, 0]))
+    monkeypatch.setattr(single_instance, "_mutex_handles", [])
+    monkeypatch.setattr(single_instance, "_activate_event", None)
     api.CreateMutexW.side_effect = [1, 2, 3, 4]
-    assert not single_instance.acquire()
-    assert [c.args[0] for c in api.CloseHandle.call_args_list] == [1, 2]
-    assert single_instance.acquire()
-    single_instance.release()
-    assert [c.args[2] for c in api.CreateMutexW.call_args_list] == [
-        "FTBatteryLink.SingleInstance", "FTBatteryBridge.SingleInstance"] * 2
-    assert api.CloseHandle.call_count == 4
+    try:
+        assert not single_instance.acquire()
+        assert [c.args[0] for c in api.CloseHandle.call_args_list] == [1, 2]
+        assert single_instance.acquire()
+        single_instance.release()
+        assert [c.args[2] for c in api.CreateMutexW.call_args_list] == [
+            "FTBatteryLink.SingleInstance", "FTBatteryBridge.SingleInstance"] * 2
+        assert api.CloseHandle.call_count == 4
+    finally:
+        single_instance._mutex_handles.clear()

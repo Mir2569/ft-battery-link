@@ -10,7 +10,7 @@ def test_roundtrip(tmp_path):
     loaded = load_settings(p)
     assert loaded.language == "en"
     assert loaded.device_host == "192.168.0.7"
-    # validated() が重複排除・昇順に正規化する（保存値は正準形になる）
+    # validated() が重複排除・降順に正規化する（保存値は正準形になる）
     assert loaded.thresholds == [30, 15, 8]
     assert loaded.fw_auto_check is True
 
@@ -122,3 +122,8 @@ def test_bom_deep_nest_and_ws_url_hardening(tmp_path, monkeypatch):
     gui.App.save(app)
     assert app.settings.thresholds == [20, 10, 5]
     assert app.settings.reenable_at == 25
+
+    # 非 dict JSON は既定値へフォールバック、99閾値時は reenable_at=100 上限
+    p.write_text("[]", encoding="utf-8")
+    assert load_settings(p) == Settings()
+    assert Settings(thresholds=[99]).validated().reenable_at == 100

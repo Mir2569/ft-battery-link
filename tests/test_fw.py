@@ -231,3 +231,37 @@ def test_extreme_timezone_overflow_and_bom_registry(tmp_path):
         encoding="utf-8-sig",
     )
     assert check_firmware("1.0.4c", bom_path, now=NOW).state == STATE_VERIFIED
+
+
+def test_bundled_registry_official_source_spoofs_and_no_current_version(tmp_path):
+    from ft_battery_link import gui
+
+    bundled = check_firmware("1.0.4c", gui.REGISTRY_DEFAULT, now=NOW)
+    assert bundled.state == STATE_CANNOT_VERIFY
+    assert bundled.reason_code == "fw_reason_no_entry"
+
+    for bad_url in (
+        "http://www.naremotion.com/updates",
+        "https://user@naremotion.com/updates",
+        "https://naremotion.com:8443/updates",
+        "https://fakenaremotion.com/updates",
+        "https://evil.naremotion.com/updates",
+    ):
+        reg = _reg(tmp_path, [{
+            "device": "NareFace",
+            "version": "1.0.5",
+            "verified_at": "2026-12-16T10:00:00",
+            "source_url": bad_url,
+        }])
+        res = check_firmware("1.0.4c", reg, now=NOW)
+        assert res.state == STATE_CANNOT_VERIFY
+        assert res.reason_code == "fw_reason_unofficial_source"
+
+    valid_reg = _reg(tmp_path, [{
+        "device": "NareFace",
+        "version": "1.0.5",
+        "verified_at": "2026-12-16T10:00:00",
+        "source_url": "https://www.naremotion.com/updates",
+    }])
+    res_none = check_firmware(None, valid_reg, now=NOW)
+    assert res_none.state == STATE_VERIFIED and res_none.newer is None

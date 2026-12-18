@@ -38,6 +38,17 @@ class FakeConnection:
         pass
 
 
+@pytest.fixture(autouse=True)
+def _reset_fake_connection():
+    FakeConnection.last_response = None
+    FakeConnection.requests = []
+    FakeConnection.seen_hosts = []
+    yield
+    FakeConnection.last_response = None
+    FakeConnection.requests = []
+    FakeConnection.seen_hosts = []
+
+
 @pytest.fixture
 def fake_dns(monkeypatch):
     """getaddrinfo を偽装。ips=None で解決失敗、混在候補も模擬できる。"""
