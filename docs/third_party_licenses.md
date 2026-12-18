@@ -8,7 +8,7 @@
 |---|---|---|
 | websockets | BSD-3-Clause | XSOverlay 公式 WebSocket クライアント |
 | pystray | LGPLv3 | トレイ常駐（ZIP 内の lib/pystray に未変更のソースを同梱） |
-| Pillow | MIT-CMU | トレイアイコン描画 |
+| Pillow | MIT-CMU | アプリアイコン・トレイアイコン描画 |
 
 ライセンス表記はインストール済みパッケージのメタデータ（`importlib.metadata`、2026-12-17 確認）に基づく:
 websockets BSD-3-Clause / pystray LGPLv3 / Pillow MIT-CMU / pyinstaller "GPLv2-or-later with a special exception"。
@@ -37,4 +37,4 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 
 ## 商標・第三者資産
 
-NareMotion・Baballonia・NareFace・XSOverlay のロゴやファイルは無許諾転用しない。本リポジトリは自作コードとテキストのみを含む。
+NareMotion・Baballonia・NareFace・XSOverlay のロゴやファイルは無許諾転用しない。本リポジトリは自作コード・自作アイコン・テキストのみを含む。
