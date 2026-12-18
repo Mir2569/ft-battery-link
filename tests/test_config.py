@@ -5,14 +5,23 @@ from ft_battery_link.config import Settings, load_settings, save_settings
 
 def test_roundtrip(tmp_path):
     p = tmp_path / "settings.json"
-    s = Settings(language="en", device_host="192.168.0.7", thresholds=[30, 15, 8], fw_auto_check=True)
+    s = Settings(language="en", device_host="192.168.0.7", thresholds=[30, 15, 8])
     save_settings(s, p)
     loaded = load_settings(p)
     assert loaded.language == "en"
     assert loaded.device_host == "192.168.0.7"
     # validated() が重複排除・降順に正規化する（保存値は正準形になる）
     assert loaded.thresholds == [30, 15, 8]
-    assert loaded.fw_auto_check is True
+
+
+def test_legacy_firmware_settings_are_ignored(tmp_path):
+    p = tmp_path / "settings.json"
+    legacy = {"fw_auto_check": True, "fw_check_interval_hours": 1, "fw_registry_path": "old.json"}
+    p.write_text(json.dumps({"language": "en", **legacy}), encoding="utf-8")
+    settings = load_settings(p)
+    assert settings.language == "en"
+    save_settings(settings, p)
+    assert legacy.keys().isdisjoint(json.loads(p.read_text(encoding="utf-8")))
 
 
 def test_defaults_when_missing(tmp_path):
@@ -110,7 +119,6 @@ def test_bom_deep_nest_and_ws_url_hardening(tmp_path, monkeypatch):
     app.ws.connected = False
     app.host_var.get.return_value = ""
     app.auto_start_var.get.return_value = False
-    app.fw_auto_var.get.return_value = False
     app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "disable", lambda: True)
 

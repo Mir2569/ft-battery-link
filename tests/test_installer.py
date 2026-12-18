@@ -129,7 +129,7 @@ def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
 
     assert "sys.dont_write_bytecode = True" in run_text
     assert "('B', None, 'OPTION')" in spec_text
-    assert "('src/ft_battery_link/data', 'ft_battery_link/data')" in spec_text
+    assert "ft_battery_link/data" not in spec_text
     assert "excludes=['pystray']" in spec_text
     assert "[UninstallDelete]" in iss_text
     assert r"{app}\lib\pystray\__pycache__" in iss_text
