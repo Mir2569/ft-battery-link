@@ -499,6 +499,7 @@ class App:
         self._stop = threading.Event()
         self._last_display = float("-inf")
         self._last_fw_check: datetime | None = None
+        self._last_fw_result = None
         self._fw_notified: str | None = None  # 新版通知済みの版（同一版の再送抑止）
 
         # ワーカー/pystrayスレッド結果のマーシャリング（メインスレッドのみTkを触る）
@@ -1540,10 +1541,14 @@ class App:
                 self._soc_sub_label.config(text="")
             if self._tray is not None and getattr(self._tray, "visible", False):
                 self._tray.title = self._tray_title(lang, self._tray_soc)
+            if getattr(self, "_last_fw_result", None) is not None:
+                self._apply_fw_result(lang, self._last_fw_result)
             self._schedule_sync_scrollregion()
         else:
             # テスト用の最小モック互換
             self.battery_label.config(text=t(lang, "battery"))
+            if getattr(self, "_last_fw_result", None) is not None:
+                self._apply_fw_result(lang, self._last_fw_result)
 
     def toggle_language(self) -> None:
         self.settings.language = "en" if self.settings.language == "ja" else "ja"
@@ -1828,6 +1833,7 @@ class App:
         threading.Thread(target=worker, daemon=True).start()
 
     def _apply_fw_result(self, lang: str, result) -> None:
+        self._last_fw_result = result
         with self._snap_lock:
             snap = self._snapshot
         current = snap.version if snap else None
@@ -1836,7 +1842,11 @@ class App:
             self.fw_latest.config(text=t(lang, "fw_latest") + ": " + (result.latest or "-"))
             self.fw_verified.config(text=t(lang, "fw_verified_at") + ": " + (result.verified_at or "-"))
         else:
-            reason = result.reason or t(lang, "fw_none_registered")
+            reason_code = getattr(result, "reason_code", "")
+            if reason_code:
+                reason = t(lang, reason_code)
+            else:
+                reason = result.reason or t(lang, "fw_none_registered")
             self.fw_latest.config(text=t(lang, "fw_cannot_verify") + f" ({reason})")
             self.fw_verified.config(text=t(lang, "fw_verified_at") + ": -")
 

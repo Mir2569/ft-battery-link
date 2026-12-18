@@ -3,23 +3,16 @@
 ## 未リリース / Unreleased
 
 - #35 XSOverlay 通知（`SendNotification` の `useBase64Icon` / `icon`、失敗時フォールバック付き）および互換ローカル HTTP（`GET /icon.png`、厳格 Host/Origin 検証・`HTTP_ACTIVE` 非影響）でオリジナルアプリアイコンを提供。Attached the original app icon to XSOverlay notifications (`useBase64Icon` / `icon` with safe fallback) and exposed `GET /icon.png` on the optional local HTTP server with the same Host/Origin protections and without affecting `HTTP_ACTIVE`.
-
+- #27–#31 FW 確認不可理由の日英ローカライズ対応、README（日英・参考スクリーンショット追加）・`docs/privacy.md`（英語節追加・設定項目同期）・`docs/third_party_licenses.md`（`six` 追加・PyInstaller ブートローダー記載統一）・`docs/investigation.md`・Issue テンプレート・`CHANGELOG.md` を実仕様に合わせて同期修正。Localized FW verification failure reasons (JA/EN), added reference screenshots to `README.md` / `README.en.md`, and synchronized `docs/privacy.md` (with English section and accurate settings list), `docs/third_party_licenses.md` (`six` and PyInstaller bootloader notes), `docs/investigation.md`, Issue templates, and `CHANGELOG.md`.
 - #32 GUI をシステム連動/ダーク/ライトのテーマ切替対応（常時表示ヒーローカード＋閾値マーカー付きカスタム残量ゲージ＋開いているタブ見出しを大きく強調した「状態・詳細」「設定」の2タブ構成）へ刷新し、自作の汎用「顔＋バッテリー」アイコンを作成してウィンドウ・タスクバー・トレイ・EXE アプリアイコンへ設定。Redesigned the GUI with system-following/dark/light theme switching (always-visible hero card, custom threshold-marked battery gauge, and Overview/Settings tabs with enlarged active tab header) and created original face+battery icon assets applied to the window, taskbar, system tray, and EXE.
-
 - #25 既存手首表示互換用に `127.0.0.1:42137` (`GET /ft`) で残量数値のみ返す任意のローカル HTTP 機能（既定 OFF）を追加。Added an optional (default OFF) loopback HTTP server at `127.0.0.1:42137` (`GET /ft`) exposing only the battery integer or `null` for compatible wrist-display clients.
-
 - #23 接続失敗中の言語切替で保持残量を維持し、自動起動登録失敗時は `auto_start` 設定を戻すように修正。Preserved retained battery display on language toggle during connection failure and reverted `auto_start` setting when startup registration fails.
-
 - #19 固定URLのない機器ページでも残量と設定名から識別。Recognize device pages by battery and mDNS assignments when the fixed URL is absent.
-
-- 通信・保存なしで画面を確認できる `--preview` を追加。Added an offline GUI preview.
-
-- #1–#3, #10, #12 設定保存、トレイ復元、通知再試行、言語切替・診断、自動起動のエラー表示を修正。
-- #4–#9 接続先の切替、LAN・ループバック制限、残量・FW日時・設定の検証、ファイル置換、接続終了を改善。
-- #11 Windows CI と隔離テストを追加。ZIP に交換可能な pystray とライセンスを同梱。
-- #16–#18 検証済みIPの保存失敗時も監視と通知を継続。256バイト目で終わる残量の誤通知を防止。UTF-8として読めない設定・状態・FW情報を安全に処理。
-- Monitoring continues if saving the verified IP fails. Battery readings that may be cut off at byte 256 are ignored. Invalid UTF-8 no longer interrupts startup or firmware checks.
-- Fixed settings, tray controls, diagnostics and notification retries. Hardened target selection, input validation, atomic writes and shutdown. Added offline Windows tests and packaged replaceable pystray sources and license texts.
+- （Issue なし / commit 4819790）通信・保存なしで画面を確認できる `--preview` を追加。Added an offline `--preview` GUI mode with network and settings saves disabled (No issue / commit 4819790).
+- #16–#18 検証済みIPの保存失敗時も監視と通知を継続。256バイト目で終わる残量の誤通知を防止。UTF-8として読めない設定・状態・FW情報を安全に処理。Monitoring continues if saving the verified IP fails; battery readings cut off at byte 256 are ignored; invalid UTF-8 no longer interrupts startup or firmware checks.
+- #11 Windows CI と隔離テストを追加。ZIP に交換可能な pystray とライセンスを同梱。Added offline Windows tests/CI and packaged replaceable `pystray` sources and license texts in the ZIP.
+- #4–#9 接続先の切替、LAN・ループバック制限、残量・FW日時・設定の検証、ファイル置換、接続終了を改善。Hardened target selection, LAN/loopback restrictions, SOC/FW timestamp/settings validation, atomic writes, and shutdown.
+- #1–#3, #10, #12 設定保存、トレイ復元、通知再試行、言語切替・診断、自動起動のエラー表示を修正。Fixed settings saves, tray controls, notification retries, language toggle/diagnostics, and auto-start error reporting.
 
 ## 0.1.0 (2026-12-17)
 
