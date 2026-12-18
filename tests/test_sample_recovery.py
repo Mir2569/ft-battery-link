@@ -1,7 +1,6 @@
 from ft_battery_link.config import Settings, load_settings
 from ft_battery_link.engine import BatteryMonitor, STATE_FAILED, STATE_OK
 from ft_battery_link.fetch import DEVICE_MARKER
-from ft_battery_link.fw import STATE_CANNOT_VERIFY, check_firmware
 from ft_battery_link.notify import ThresholdNotifier
 from ft_battery_link.soc import PREFIX_BYTES, extract
 from ft_battery_link.state import load_verified_ip
@@ -48,4 +47,3 @@ def test_invalid_utf8_falls_back(tmp_path):
     path.write_bytes(b"\xff")
     assert load_settings(path) == Settings()
     assert load_verified_ip(path) is None
-    assert check_firmware(None, path).state == STATE_CANNOT_VERIFY

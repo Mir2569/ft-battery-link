@@ -288,7 +288,6 @@ def test_gui_local_http_toggle_and_preview(monkeypatch):
     app.threshold_var.get.return_value = "20,10,5"
     app.host_var.get.return_value = ""
     app.auto_start_var.get.return_value = False
-    app.fw_auto_var.get.return_value = False
     app.local_http_var.get.return_value = True
     srv = LocalBatteryServer(port=0)
     app.local_http = srv

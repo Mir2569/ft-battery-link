@@ -6,7 +6,6 @@ a = Analysis(
     pathex=['src'],
     binaries=[],
     datas=[
-        ('src/ft_battery_link/data', 'ft_battery_link/data'),
         ('src/ft_battery_link/assets', 'ft_battery_link/assets'),
     ],
     hiddenimports=['six', 'six.moves', 'websockets.asyncio.client'],
