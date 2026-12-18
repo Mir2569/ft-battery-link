@@ -332,10 +332,25 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
 
 
 def test_gui_restricted_work_area_scroll_and_save_error_visible(monkeypatch):
+    # 初期サイズ計測中のバー追加は要求高を変え、Tk の再配置が収束しない場合がある。
+    # 再発時にテスト自体が止まらないよう、計測中の追加を記録して抑止する。
+    measuring = True
+    early_packs = []
+    original_pack = tk.Scrollbar.pack
+
+    def guarded_pack(bar, *args, **kwargs):
+        if measuring:
+            early_packs.append(bar)
+            return
+        return original_pack(bar, *args, **kwargs)
+
     def fake_work_area(root):
+        nonlocal measuring
+        measuring = False
         scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
         return int(round(760 * scale)), int(round(580 * scale))
 
+    monkeypatch.setattr(tk.Scrollbar, "pack", guarded_pack)
     monkeypatch.setattr(gui, "_work_area_size", fake_work_area)
     monitor = MagicMock()
     monitor.notifier = MagicMock()
@@ -351,6 +366,7 @@ def test_gui_restricted_work_area_scroll_and_save_error_visible(monkeypatch):
         pytest.skip(f"Tk display unavailable: {exc}")
 
     try:
+        assert not early_packs
         app.root.deiconify()
         app.root.update_idletasks()
         app.root.update()

@@ -2,6 +2,7 @@
 
 ## 未リリース / Unreleased
 
+- #68 起動時のサイズ計測中にスクロールバーの表示が切り替わり続け、画面が開かない問題を修正。日英READMEの参考画像を更新。Fixed a startup hang caused by repeated scrollbar toggling during layout measurement. Updated the screenshots in both READMEs.
 - #68 FWの手動・定期確認と新版通知を廃止し、現在版の下に公式Discordと更新ガイドへのボタンを追加。README冒頭に公式オンラインマニュアルへのリンクを追加。Replaced manual and scheduled firmware checks and update alerts with official Discord and update guide buttons below the current version. Linked the official online manual in both READMEs.
 - #57 テストのネットワーク/Windows レジストリ隔離強化、状態リーク・重複/フレーキー GUI テストの解消、および GUI・XSOverlay・起動処理・通知・エンジン・FW・i18n の未カバー経路のテスト拡充を実施。Strengthened test isolation for network sockets and Windows registry, fixed state leaks and duplicate/flaky GUI tests, and expanded test coverage across GUI, XSOverlay, startup, notifier, engine, firmware, and i18n paths.
 - #49, #55, #56 frozen 実行時の `__pycache__` 生成抑止および `[UninstallDelete]` 追加によるクリーンなアンインストール対応、CI でのポータブル EXE スモークテストとサイレント導入/削除検証追加、`six==1.17.0` 固定・`build_portable` アトミック出力・`.gitignore` 補完、TOP README のセットアップ手順明記および公開文書からの移行/実測表現整理・英語節整備を実施。Disabled bytecode generation for frozen runs and added `[UninstallDelete]` for clean uninstalls; added portable EXE smoke tests and silent install/uninstall verification to CI; pinned `six==1.17.0`, made `build_portable` atomic, and expanded `.gitignore`; clarified setup instructions in the top READMEs, removed unnecessary migration wording from public docs, replaced real-device measurement wording, and completed English sections in docs.

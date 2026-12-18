@@ -548,6 +548,7 @@ class App:
             self.root.withdraw()
         self.root.title(t(settings.language, "app_title"))
         self._apply_window_icon()
+        self._measuring_layout = True
         self._build()
         # ウィンドウ閉じは終了ではなくトレイへ格納（トレイ常駐）
         self.root.protocol("WM_DELETE_WINDOW", self._hide_to_tray)
@@ -781,7 +782,8 @@ class App:
 
     def _sync_scrollregion(self) -> None:
         self._scroll_idle_id = None
-        if getattr(self, "_styled_ui", False) is not True:
+        # 初期計測中は高さ1pxのキャンバスとスクロールバー自身の要求高が交互に反映されるのを防ぐ。
+        if getattr(self, "_styled_ui", False) is not True or self._measuring_layout:
             return
         try:
             if not self.root.winfo_exists():
@@ -1569,6 +1571,7 @@ class App:
         self.root.minsize(min_w, min_h)
         self.root.geometry(f"{init_w}x{init_h}")
         self.root.update_idletasks()
+        self._measuring_layout = False
         self._sync_scrollregion()
 
     def _on_footer_configure(self, width: int) -> None:
