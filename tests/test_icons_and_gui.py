@@ -303,13 +303,108 @@ def test_gui_restricted_work_area_scroll_and_save_error_visible(monkeypatch):
         app.root.update()
         assert app.status_line.cget("text") == t("ja", "save_error")
 
-        root_y = app.root.winfo_rooty()
+        def assert_visible_inside_client(widgets):
+            rx = app.root.winfo_rootx()
+            ry = app.root.winfo_rooty()
+            rw = app.root.winfo_width()
+            rh = app.root.winfo_height()
+            for w in widgets:
+                assert w.winfo_ismapped()
+                x0 = w.winfo_rootx() - rx
+                y0 = w.winfo_rooty() - ry
+                x1 = x0 + w.winfo_width()
+                y1 = y0 + w.winfo_height()
+                assert 0 <= x0 and x1 <= rw
+                assert 0 <= y0 and y1 <= rh
+
+        assert_visible_inside_client((app.save_btn, app.status_line))
+
+        # 最小サイズ（minsize）まで縮小しても保存ボタン・エラー表示・本文操作領域と末尾スクロール到達が保たれること
+        min_w, min_h = app.root.minsize()
+        app.root.geometry(f"{min_w}x{min_h}")
+        app.root.update_idletasks()
+        app.root.update()
+        app._sync_scrollregion()
+        app.root.update_idletasks()
+        app.root.update()
+        assert_visible_inside_client((app.save_btn, app.status_line))
+        assert app._scroll_canvas.winfo_height() >= 60
+
+        app._scroll_canvas.yview_moveto(1.0)
+        app.root.update_idletasks()
+        app.root.update()
+        c_y0 = app._scroll_canvas.winfo_rooty()
+        c_y1 = c_y0 + app._scroll_canvas.winfo_height()
+        last_btn = app._theme_buttons["light"]
+        assert c_y0 <= last_btn.winfo_rooty() and last_btn.winfo_rooty() + last_btn.winfo_height() <= c_y1
+    finally:
+        app.destroy()
+        gc.collect()
+
+
+def test_gui_high_dpi_200_restricted_work_area(monkeypatch):
+    orig_tk = gui.tk.Tk
+
+    def scaled_tk(*args, **kwargs):
+        root = orig_tk(*args, **kwargs)
+        root.tk.call("tk", "scaling", 2.0 * (96.0 / 72.0))
+        return root
+
+    monkeypatch.setattr(gui.tk, "Tk", scaled_tk)
+    monkeypatch.setattr(gui, "_work_area_size", lambda _r: (1920, 1000))
+
+    monitor = MagicMock()
+    monitor.notifier = MagicMock()
+    monitor.settings_notifier = MagicMock()
+    monitor.clock_now.return_value = 100.0
+    monitor.tick.return_value = BatterySnapshot(soc=64, version="1.0.4c", last_success=100.0, state=STATE_OK)
+    ws = MagicMock(connected=False)
+    settings = config.Settings(language="ja", thresholds=[20, 10, 5], theme="dark")
+
+    try:
+        app = gui.App(settings, monitor, ws, local_http=None)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        app.root.deiconify()
+        app.root.update_idletasks()
+        app.root.update()
+        win_w = app.root.winfo_width()
         win_h = app.root.winfo_height()
-        for widget in (app.save_btn, app.status_line):
-            assert widget.winfo_ismapped()
-            rel_y0 = widget.winfo_rooty() - root_y
-            rel_y1 = rel_y0 + widget.winfo_height()
-            assert 0 <= rel_y0 and rel_y1 <= win_h
+        min_w, min_h = app.root.minsize()
+        assert win_w <= 1920 and win_h <= 1000
+        assert min_w <= win_w and min_h <= win_h
+
+        # 設定タブ切替後もウィンドウサイズが不変で、保存・エラー表示・本文領域・末尾到達が成立すること
+        app.select_tab(1)
+        app.threshold_var.set("bad")
+        app.save()
+        app.root.update_idletasks()
+        app.root.update()
+        assert (app.root.winfo_width(), app.root.winfo_height()) == (win_w, win_h)
+        assert app.status_line.cget("text") == t("ja", "save_error")
+        assert app._scroll_canvas.winfo_height() >= 80
+
+        rx = app.root.winfo_rootx()
+        ry = app.root.winfo_rooty()
+        for w in (app.save_btn, app.status_line):
+            assert w.winfo_ismapped()
+            x0 = w.winfo_rootx() - rx
+            y0 = w.winfo_rooty() - ry
+            assert 0 <= x0 and x0 + w.winfo_width() <= win_w
+            assert 0 <= y0 and y0 + w.winfo_height() <= win_h
+
+        app._sync_scrollregion()
+        app.root.update_idletasks()
+        app.root.update()
+        app._scroll_canvas.yview_moveto(1.0)
+        app.root.update_idletasks()
+        app.root.update()
+        c_y0 = app._scroll_canvas.winfo_rooty()
+        c_y1 = c_y0 + app._scroll_canvas.winfo_height()
+        last_btn = app._theme_buttons["light"]
+        assert c_y0 <= last_btn.winfo_rooty() and last_btn.winfo_rooty() + last_btn.winfo_height() <= c_y1
     finally:
         app.destroy()
         gc.collect()

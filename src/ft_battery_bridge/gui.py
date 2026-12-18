@@ -1462,8 +1462,12 @@ class App:
         ideal_w_0 = self.root.winfo_reqwidth()
         ideal_h_0 = self.root.winfo_reqheight()
 
-        # スクロール可能状態に戻す
+        # スクロール可能状態に戻し、保存バー表示時の固定高さを計測して本文操作領域を確保する
         self._scroll_canvas.configure(width=1, height=1)
+        self.select_tab(1)
+        self.root.update_idletasks()
+        fixed_h_1 = self.root.winfo_reqheight()
+        self.select_tab(0)
         self.root.update_idletasks()
 
         work_w, work_h = _work_area_size(self.root)
@@ -1473,7 +1477,8 @@ class App:
         init_w = min(max_w, max(int(round(560 * scale)), ideal_w_0, ideal_w_1))
         init_h = min(max_h, max(int(round(500 * scale)), ideal_h_0, ideal_h_1))
         min_w = min(init_w, max(360, int(round(440 * scale))))
-        min_h = min(init_h, max(360, int(round(420 * scale))))
+        min_body_h = int(round(96 * scale))
+        min_h = min(init_h, max(int(round(420 * scale)), fixed_h_1 + min_body_h))
 
         self.root.minsize(min_w, min_h)
         self.root.geometry(f"{init_w}x{init_h}")
