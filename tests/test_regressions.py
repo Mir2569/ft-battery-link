@@ -170,14 +170,15 @@ def test_startup(monkeypatch):
     assert order[-2:] == ["XSOverlayClient().stop", "release"]
 
 
-def test_gui_retained_soc_preserved_on_language_toggle():
+@pytest.fixture
+def language_app():
     app = gui.App.__new__(gui.App)
     app.settings = config.Settings(language="ja")
     for attr in (
         "root", "battery_label", "wrist_label", "thresholds_label", "device_host_label",
         "auto_start_cb", "fw_auto_cb", "conn_btn", "notify_btn", "fw_btn", "save_btn",
         "lang_button", "settings_button", "diag_header_label", "conn_label", "fw_current",
-        "updated_label", "mdns_name_label", "mdns_resolve_label", "ip_match_label",
+        "fw_latest", "fw_verified", "updated_label", "mdns_name_label", "mdns_resolve_label", "ip_match_label",
         "verified_ip_label", "diag_line_label", "ws_label", "local_http_cb", "local_http_label",
     ):
         setattr(app, attr, MagicMock())
@@ -194,11 +195,50 @@ def test_gui_retained_soc_preserved_on_language_toggle():
     app._snapshot = BatterySnapshot(
         soc=88, version="1.0.4c", last_success=10.0, state=STATE_FAILED
     )
+    app._last_fw_result = None
+    return app
+
+
+def test_gui_retained_soc_preserved_on_language_toggle(language_app):
+    app = language_app
     app.toggle_language()
     app._ui_tick()
     assert app.progress["value"] == 88
     text = app.battery_label.config.call_args.kwargs["text"]
     assert "88%" in text and "1.0.4c" in text
+
+
+@pytest.mark.parametrize("has_snapshot", [False, True])
+def test_fw_labels_before_first_check(language_app, has_snapshot):
+    app = language_app
+    if not has_snapshot:
+        app._snapshot = None
+    app._fw_check_worker = MagicMock()
+    for lang in ("en", "ja"):
+        app.toggle_language()
+        current = "1.0.4c" if has_snapshot else "-"
+        assert app.fw_current.config.call_args.kwargs["text"] == gui.t(lang, "fw_current") + ": " + current
+        assert app.fw_latest.config.call_args.kwargs["text"] == gui.t(lang, "fw_latest") + ": -"
+        assert app.fw_verified.config.call_args.kwargs["text"] == gui.t(lang, "fw_verified_at") + ": -"
+    app._fw_check_worker.assert_not_called()
+
+
+def test_fw_result_uses_language_when_rendered(language_app, monkeypatch):
+    app = language_app
+    result = Mock(state=gui.STATE_VERIFIED, newer=False, latest="1.0.4c", verified_at="2026-01-02")
+    check = MagicMock(return_value=result)
+    monkeypatch.setattr(gui, "check_firmware", check)
+    app.fw_check()
+    render = app._ui_events.get(timeout=3)
+    app.toggle_language()
+    render()
+    for lang in ("en", "ja"):
+        if lang == "ja":
+            app.toggle_language()
+        assert app.fw_latest.config.call_args.kwargs["text"] == gui.t(lang, "fw_latest") + ": 1.0.4c"
+        assert app.fw_verified.config.call_args.kwargs["text"] == gui.t(lang, "fw_verified_at") + ": 2026-01-02"
+    check.assert_called_once()
+    app.ws.send_notification.assert_not_called()
 
 
 def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch):
