@@ -308,6 +308,48 @@ def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_bloc
 
     # 3. 実 websockets ライブラリに対して 302 リダイレクトが遮断されること
     monkeypatch.delitem(sys.modules, "websockets", raising=False)
+    import base64 as _b64
+    import hashlib as _hashlib
+
+    dest_srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    dest_srv.bind(("127.0.0.1", 0))
+    dest_srv.listen(2)
+    dest_port = dest_srv.getsockname()[1]
+    dest_hits: list[bytes] = []
+    dest_stop = threading.Event()
+
+    def serve_dest():
+        dest_srv.settimeout(0.1)
+        try:
+            while not dest_stop.is_set():
+                try:
+                    conn, _ = dest_srv.accept()
+                except TimeoutError:
+                    continue
+                req = conn.recv(2048)
+                dest_hits.append(req)
+                # 有効な WebSocket ハンドシェイクを返し、リダイレクト追従時は接続成功する構成にする
+                key_line = next((ln for ln in req.decode("ascii", "ignore").split("\r\n") if ln.lower().startswith("sec-websocket-key:")), "")
+                ws_key = key_line.split(":", 1)[1].strip() if ":" in key_line else ""
+                accept_val = _b64.b64encode(_hashlib.sha1((ws_key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+                conn.sendall(
+                    (
+                        "HTTP/1.1 101 Switching Protocols\r\n"
+                        "Upgrade: websocket\r\n"
+                        "Connection: Upgrade\r\n"
+                        f"Sec-WebSocket-Accept: {accept_val}\r\n\r\n"
+                    ).encode("ascii")
+                )
+                time.sleep(0.1)
+                conn.close()
+        except OSError:
+            pass
+        finally:
+            dest_srv.close()
+
+    dest_th = threading.Thread(target=serve_dest, daemon=True)
+    dest_th.start()
+
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.bind(("127.0.0.1", 0))
     srv.listen(2)
@@ -320,7 +362,7 @@ def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_bloc
             conn, _ = srv.accept()
             hits.append(conn.recv(1024))
             conn.sendall(
-                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                f"HTTP/1.1 302 Found\r\nLocation: ws://127.0.0.1:{dest_port}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode("ascii")
             )
             conn.close()
         except OSError:
@@ -333,14 +375,17 @@ def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_bloc
     monkeypatch.setattr(
         socket,
         "getaddrinfo",
-        lambda host, p, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", p))],
+        lambda host, p, *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 0, "", ("127.0.0.1", int(p)))],
     )
     real_client = XSOverlayClient(url=f"ws://127.0.0.1:{port}/", reconnect_interval=5.0)
     real_client.start()
     try:
         th.join(timeout=2.0)
-        time.sleep(0.1)
+        time.sleep(0.2)
         assert len(hits) == 1
+        assert dest_hits == []
         assert real_client.connected is False
     finally:
         real_client.stop()
+        dest_stop.set()
+        dest_th.join(timeout=2.0)
