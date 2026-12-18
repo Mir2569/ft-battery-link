@@ -549,7 +549,6 @@ class App:
         self._start_minimized = bool(start_minimized)
 
         _configure_windows_platform()
-        listen_activate_signal()
         self.root = tk.Tk()
         if self._start_minimized and _TRAY_AVAILABLE:
             # 最小化起動時（トレイ常駐のみ）は初期構築中もウィンドウを表示しない
@@ -568,6 +567,7 @@ class App:
             self.local_http.set_provider(self._shared_soc)
         self._poller_thread = threading.Thread(target=self._poller, daemon=True)
         self._poller_thread.start()
+        listen_activate_signal()
         self._ui_tick()
 
     def _apply_window_icon(self) -> None:
