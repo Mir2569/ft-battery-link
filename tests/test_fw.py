@@ -204,3 +204,30 @@ def test_all_failure_paths_provide_localized_reason_codes(tmp_path):
         assert result.reason_code == expected_code
         assert expected_code in STRINGS["ja"]
         assert expected_code in STRINGS["en"]
+
+
+def test_extreme_timezone_overflow_and_bom_registry(tmp_path):
+    overflow_reg = _reg(tmp_path, [{
+        "device": "NareFace",
+        "version": "1.0.5",
+        "verified_at": "0001-01-01T00:00:00+09:00",
+        "source_url": "https://www.naremotion.com/updates",
+    }])
+    res = check_firmware("1.0.4c", overflow_reg, now=NOW)
+    assert res.state == STATE_CANNOT_VERIFY
+    assert res.reason_code == "fw_reason_invalid_verified_at"
+
+    bom_path = tmp_path / "bom_registry.json"
+    bom_path.write_text(
+        json.dumps({
+            "schema_version": 1,
+            "entries": [{
+                "device": "NareFace",
+                "version": "1.0.5",
+                "verified_at": "2026-12-16T10:00:00",
+                "source_url": "https://www.naremotion.com/updates",
+            }],
+        }),
+        encoding="utf-8-sig",
+    )
+    assert check_firmware("1.0.4c", bom_path, now=NOW).state == STATE_VERIFIED

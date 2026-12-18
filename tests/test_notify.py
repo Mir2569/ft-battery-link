@@ -1,6 +1,6 @@
 import pytest
 
-from ft_battery_link.notify import ThresholdNotifier
+from ft_battery_link.notify import SettingsNameNotifier, ThresholdNotifier
 
 
 def test_each_stage_once_and_reenable():
@@ -45,3 +45,11 @@ def test_invalid_thresholds():
         ThresholdNotifier(thresholds=(101,))
     with pytest.raises(ValueError):
         ThresholdNotifier(reenable_at=0)
+
+
+def test_settings_name_notifier_ignores_empty_name_when_version_none():
+    sn = SettingsNameNotifier()
+    assert sn.on_sample("1.0.4c", "nareface") is False
+    assert sn.on_sample(None, "") is False
+    # 空名混入を挟んでも設定名が同じなら誤通知しない
+    assert sn.on_sample("1.0.5", "nareface") is False

@@ -113,35 +113,45 @@ class XSOverlayClient:
             return self._connected
 
     def start(self) -> None:
-        if self._thread is not None:
-            return
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        with self._lock:
+            if self._thread is not None or self._stop.is_set():
+                return
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            thread = self._thread
+        thread.start()
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread is None:
+        with self._lock:
+            thread = self._thread
+            loop = self._loop
+        if thread is None:
+            if not loop.is_closed():
+                loop.close()
             return
-        # 接続待受（async for）や再接続 sleep 中のタスクをキャンセルして
-        # ループを即時終了させる。キャンセルしなければ join は最大
-        # reconnect_interval 秒ブロックする。
-        if self._loop.is_running():
+        # 接続待受（async for）や再接続 sleep 中・送信中タスクを全てキャンセルして
+        # ループを即時終了させる。キャンセルしなければ join はブロックする。
+        if loop.is_running():
             try:
-                self._loop.call_soon_threadsafe(self._cancel_task)
+                loop.call_soon_threadsafe(self._cancel_all_tasks)
             except RuntimeError:
                 pass
-        self._thread.join(timeout=2)
+        thread.join(timeout=2)
 
-    def _cancel_task(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
+    def _cancel_all_tasks(self) -> None:
+        for task in asyncio.all_tasks(self._loop):
+            if not task.done():
+                task.cancel()
 
     def _set_connected(self, value: bool) -> None:
         with self._lock:
             changed = self._connected != value
             self._connected = value
         if changed and self.on_status is not None:
-            self.on_status(value)
+            try:
+                self.on_status(value)
+            except Exception:
+                pass
 
     def _run(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -151,7 +161,18 @@ class XSOverlayClient:
         except (asyncio.CancelledError, Exception):
             pass
         finally:
-            self._loop.close()
+            pending = [t for t in asyncio.all_tasks(self._loop) if not t.done()]
+            for task in pending:
+                task.cancel()
+            if pending:
+                try:
+                    self._loop.run_until_complete(
+                        asyncio.gather(*pending, return_exceptions=True)
+                    )
+                except Exception:
+                    pass
+            if not self._loop.is_closed():
+                self._loop.close()
 
     async def _connect_forever(self) -> None:
         import websockets
@@ -220,11 +241,15 @@ class XSOverlayClient:
         message = build_notification_message(
             self.sender, title, content, timeout, silent, icon_base64=resolved_icon
         )
+        coro = ws.send(json.dumps(message, ensure_ascii=False))
         try:
-            future = asyncio.run_coroutine_threadsafe(
-                ws.send(json.dumps(message, ensure_ascii=False)), self._loop
-            )
+            future = asyncio.run_coroutine_threadsafe(coro, self._loop)
+        except Exception:
+            coro.close()
+            return False
+        try:
             future.result(timeout=5)
             return True
         except Exception:
+            future.cancel()
             return False

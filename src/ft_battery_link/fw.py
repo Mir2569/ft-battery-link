@@ -62,7 +62,7 @@ class FwResult:
 def load_registry(path: Path) -> list[RegistryEntry]:
     """{"schema_version":1,"entries":[...]} を読む。未知形式は RegistryFormatError。"""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except OSError as exc:
         raise RegistryFormatError("読み込み失敗", "fw_reason_read_failed") from exc
     except (ValueError, RecursionError) as exc:
@@ -136,7 +136,10 @@ def check_firmware(
 ) -> FwResult:
     """レジストリから確認済み最新版を判定する。"""
     # 現在時刻は UTC aware で扱う（verified_at のタイムゾーン混在を正規化する）
-    now_utc = _to_utc(now or datetime.now(timezone.utc))
+    try:
+        now_utc = _to_utc(now or datetime.now(timezone.utc))
+    except OverflowError:
+        now_utc = datetime.now(timezone.utc)
     try:
         entries = load_registry(registry_path)
     except RegistryFormatError as exc:
@@ -188,7 +191,16 @@ def check_firmware(
                 reason="確認日時が未知形式",
                 reason_code="fw_reason_invalid_verified_at",
             )
-        age = _age_days(_to_utc(verified), now_utc)
+        try:
+            verified_utc = _to_utc(verified)
+        except OverflowError:
+            return FwResult(
+                STATE_CANNOT_VERIFY,
+                current_version,
+                reason="確認日時が未知形式",
+                reason_code="fw_reason_invalid_verified_at",
+            )
+        age = _age_days(verified_utc, now_utc)
         if age is None:
             return FwResult(
                 STATE_CANNOT_VERIFY,

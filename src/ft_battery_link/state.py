@@ -14,6 +14,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from .config import _atomic_write_text
 from .fetch import LAN_NETWORKS
 
 APP_DIR_NAME = "FTBatteryLink"
@@ -40,7 +41,7 @@ def is_lan_ip_literal(value: object) -> bool:
 def load_verified_ip(path: Path | None = None) -> str | None:
     path = path or state_path()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(data, dict):
@@ -54,15 +55,12 @@ def save_verified_ip(ip: str, path: Path | None = None) -> Path:
     if not is_lan_ip_literal(ip):
         raise ValueError("verified_ip は LAN内 IPv4 リテラルのみ保存")
     path = path or state_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     # 一時ファイルから os.replace でアトミック置換（途中破損防止）
-    tmp = path.parent / f".{path.name}.tmp.{os.getpid()}"
-    tmp.write_text(
+    _atomic_write_text(
+        path,
         json.dumps(
             {"verified_ip": ip, "verified_at": datetime.now().isoformat(timespec="seconds")},
             ensure_ascii=False,
         ),
-        encoding="utf-8",
     )
-    os.replace(tmp, path)
     return path

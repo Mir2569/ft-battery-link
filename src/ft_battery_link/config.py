@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field, asdict
+import time
+from dataclasses import dataclass, field, asdict, fields
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 APP_DIR_NAME = "FTBatteryLink"
@@ -32,9 +34,11 @@ VALID_THEMES = ("system", "dark", "light")
 def _is_loopback_ws_url(url: object) -> bool:
     """ws:// スキームかつループバックホストのみ受理（外部送信防止）。
 
-    localhost / 127.0.0.1 / ::1 のみ。ユーザー情報・範囲外ポートは拒否。
+    localhost / 127.0.0.1 / ::1 のみ。ユーザー情報・範囲外ポート・フラグメント・制御文字は拒否。
     """
     if not isinstance(url, str):
+        return False
+    if url != url.strip() or any(ord(c) < 32 or ord(c) == 127 for c in url):
         return False
     try:
         parts = urlsplit(url)
@@ -43,6 +47,8 @@ def _is_loopback_ws_url(url: object) -> bool:
     if parts.scheme != "ws":
         return False
     if parts.username is not None or parts.password is not None:
+        return False
+    if parts.fragment:
         return False
     if parts.hostname not in ("localhost", "127.0.0.1", "::1"):
         return False
@@ -79,7 +85,7 @@ class Settings:
 
     def validated(self) -> "Settings":
         """型不正・許容範囲外の値を既定値へ正規化する。"""
-        s = asdict(self)
+        s = {f.name: getattr(self, f.name) for f in fields(self)}
         d = Settings()
         # bool は int のサブクラスなので int を要求する箇所では明示的に拒否する
         def strict_int(v, lo, hi) -> bool:
@@ -151,26 +157,48 @@ def load_settings(path: Path | None = None) -> Settings:
     if not path.exists():
         return Settings()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError, RecursionError):
         return Settings()
     if not isinstance(data, dict):
         return Settings()
     try:
         return parse_settings(data)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         # 想定外の型で構築不能な場合も既定値へフォールバック（クラッシュしない）
         return Settings()
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    ) as stream:
+        tmp = Path(stream.name)
+        stream.write(text)
+    try:
+        for attempt in range(3):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.05)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def save_settings(settings: Settings, path: Path | None = None) -> Path:
     path = path or settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     # 一時ファイルから os.replace でアトミック置換（途中破損防止）
-    tmp = path.parent / f".{path.name}.tmp.{os.getpid()}"
-    tmp.write_text(
+    _atomic_write_text(
+        path,
         json.dumps(asdict(settings.validated()), ensure_ascii=False, indent=2),
-        encoding="utf-8",
     )
-    os.replace(tmp, path)
     return path
