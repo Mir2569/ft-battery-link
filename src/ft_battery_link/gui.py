@@ -211,7 +211,7 @@ def _configure_windows_platform() -> None:
     if sys.platform != "win32":
         return
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FTBatteryBridge.App")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FTBatteryLink.App")
     except (AttributeError, OSError):
         pass
     try:
@@ -2098,7 +2098,7 @@ class App:
         )
         # Icon に渡すのは PIL.Image インスタンス（関数そのものを渡すと起動失敗。②）
         tray = pystray.Icon(
-            "ftbattery", self._tray_image(None), self._tray_title(lang, None), menu
+            "ftbatterylink", self._tray_image(None), self._tray_title(lang, None), menu
         )
 
         def setup(icon):

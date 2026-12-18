@@ -1,6 +1,6 @@
 import json
 
-from ft_battery_bridge.config import Settings, load_settings, save_settings
+from ft_battery_link.config import Settings, load_settings, save_settings
 
 
 def test_roundtrip(tmp_path):

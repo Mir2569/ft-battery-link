@@ -63,7 +63,7 @@ English:
 - FW更新手順動画: https://www.youtube.com/watch?v=OuNxaEXJcgg
 - 商標・利用条件・著作権の明示文はページ内で確認できなかった。
 - **最新版FWを機械可読で公開する公式API・公開ページは確認できない**（Discord先行告知のみ）。
-- **判断**: 出典確認済みレジストリ（`src/ft_battery_bridge/data/fw_registry.json`）は公式根拠がないため**空で維持**し、アプリは「確認できません」を表示する。1.0.4c を公式根拠なしに最新版として登録しない。
+- **判断**: 出典確認済みレジストリ（`src/ft_battery_link/data/fw_registry.json`）は公式根拠がないため**空で維持**し、アプリは「確認できません」を表示する。1.0.4c を公式根拠なしに最新版として登録しない。
 
 ### Baballonia（Project-Babble/Baballonia）
 

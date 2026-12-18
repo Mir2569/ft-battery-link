@@ -8,10 +8,10 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-from ft_battery_bridge import __main__ as entry, auto_start, config, gui
-from ft_battery_bridge.engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED, STATE_OK
-from ft_battery_bridge.icons import PNG_SIGNATURE, asset_path
-from ft_battery_bridge.local_http import (
+from ft_battery_link import __main__ as entry, auto_start, config, gui
+from ft_battery_link.engine import BatteryMonitor, BatterySnapshot, STATE_EXPIRED, STATE_FAILED, STATE_OK
+from ft_battery_link.icons import PNG_SIGNATURE, asset_path
+from ft_battery_link.local_http import (
     HTTP_ACTIVE,
     HTTP_CONFLICT,
     HTTP_DISABLED,
@@ -21,7 +21,7 @@ from ft_battery_bridge.local_http import (
     LocalBatteryServer,
     allowed_origin,
 )
-from ft_battery_bridge.notify import ThresholdNotifier
+from ft_battery_link.notify import ThresholdNotifier
 
 
 def _request(

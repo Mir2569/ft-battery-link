@@ -1,6 +1,6 @@
 import pytest
 
-from ft_battery_bridge.patch_guard import (
+from ft_battery_link.patch_guard import (
     HashMismatchError,
     UnknownVersionError,
     backup_file,

@@ -4,7 +4,8 @@
 
 ## プロジェクト構成
 
-- `src/ft_battery_bridge/config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryBridge`。秘密を含めない）
+- `src/ft_battery_link/config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
+- `migration.py` は通常起動時に旧版のデータを検証し、不足するファイルだけを移行します。
 - `discovery.py`: Baballonia の `LocalSettings.json`（`LastOpenedFaceCamera`）からホストのみ抽出
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
 - `state.py`: 検証済み最終IPのローカルのみ記憶（`state.json`。外部送信しない）

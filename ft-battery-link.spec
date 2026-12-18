@@ -6,8 +6,8 @@ a = Analysis(
     pathex=['src'],
     binaries=[],
     datas=[
-        ('src/ft_battery_bridge/data', 'ft_battery_bridge/data'),
-        ('src/ft_battery_bridge/assets', 'ft_battery_bridge/assets'),
+        ('src/ft_battery_link/data', 'ft_battery_link/data'),
+        ('src/ft_battery_link/assets', 'ft_battery_link/assets'),
     ],
     hiddenimports=['six', 'six.moves', 'websockets.asyncio.client'],
     hookspath=[],
@@ -25,7 +25,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='ft-battery-bridge',
+    name='ft-battery-link',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -38,5 +38,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='src/ft_battery_bridge/assets/app_icon.ico',
+    icon='src/ft_battery_link/assets/app_icon.ico',
 )

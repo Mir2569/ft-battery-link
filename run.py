@@ -8,7 +8,7 @@ if getattr(sys, "frozen", False):
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from ft_battery_bridge.__main__ import main
+from ft_battery_link.__main__ import main
 
 if __name__ == "__main__":
     sys.exit(main())
