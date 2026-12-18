@@ -78,6 +78,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "theme_dark": "ダーク",
         "theme_light": "ライト",
         "theme_hint": "変更は即時反映されます（「設定を保存」で次回起動時も維持）",
+        "device_short_name": "ナレトラ",
+        "gauge_alerts": "通知: {levels}",
     },
     "en": {
         "app_title": "FT Battery Bridge (working title)",
@@ -155,6 +157,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "theme_dark": "Dark",
         "theme_light": "Light",
         "theme_hint": "Applies immediately (click Save settings to persist)",
+        "device_short_name": "NareTra",
+        "gauge_alerts": "Alerts: {levels}",
     },
 }
 

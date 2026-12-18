@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import ctypes
+from ctypes import wintypes
 import queue
 import sys
 import threading
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Sequence
 
 import tkinter as tk
+from tkinter import font as tkfont
 
 from .config import Settings, VALID_THEMES, save_settings
 from .discovery import parse_host
@@ -184,6 +186,26 @@ def resolve_theme(mode: str) -> str:
     return detect_system_theme()
 
 
+def _work_area_size(root: tk.Misc) -> tuple[int, int]:
+    """タスクバーを除いた作業領域の幅・高さを返す。"""
+    if sys.platform == "win32":
+        try:
+            rect = wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                w = int(rect.right - rect.left)
+                h = int(rect.bottom - rect.top)
+                if w > 0 and h > 0:
+                    return w, h
+        except (AttributeError, OSError):
+            pass
+    try:
+        sw = max(360, int(root.winfo_screenwidth()))
+        sh = max(400, int(root.winfo_screenheight()) - 64)
+        return sw, sh
+    except tk.TclError:
+        return 1280, 720
+
+
 def _configure_windows_platform() -> None:
     """Windows タスクバーアイコン分離用の AppUserModelID と DPI 認識を設定する。"""
     if sys.platform != "win32":
@@ -233,24 +255,60 @@ def _soc_gauge_colors(
     return (COLOR_OK_RETAINED if retained else COLOR_OK), p["ok_hi"], p["ok_text"]
 
 
+def _alerts_summary_text(lang: str, thresholds: Sequence[int]) -> str:
+    """設定済み閾値一覧のゲージ下凡例文字列を返す。"""
+    ordered = sorted({int(x) for x in thresholds if 0 <= int(x) < 100}, reverse=True)
+    levels = " / ".join(str(x) for x in ordered) + "%" if ordered else "-"
+    return "▲ " + t(lang, "gauge_alerts", levels=levels)
+
+
 class BatteryGauge(tk.Canvas):
     """カスタム描画のバッテリー残量ゲージ。
 
-    `progress["value"]` の読み書き互換を保ちつつ、色分け・目盛り・通知閾値マーカーを表示する。
+    `progress["value"]` の読み書き互換を保ちつつ、DPI倍率に応じた高さと間隔で
+    色分けバー・目盛り・三角閾値マーカー（文字行と分離）を描画する。
     """
 
-    def __init__(self, master: tk.Misc, height: int = 44, **kwargs) -> None:
+    def __init__(self, master: tk.Misc, height: int | None = None, **kwargs) -> None:
         self._palette: dict[str, str] = PALETTES["dark"]
         kwargs.setdefault("bg", self._palette["card"])
         kwargs.setdefault("highlightthickness", 0)
         kwargs.setdefault("bd", 0)
-        kwargs.setdefault("height", height)
         super().__init__(master, **kwargs)
+        self._scale_font = tkfont.Font(family=FONT_FAMILY, size=7)
+        metrics = self._layout_metrics()
+        self.configure(height=height if height is not None else metrics["total_h"])
         self._value: int = 0
         self._soc: int | None = None
         self._state: str = STATE_UNSET
         self._thresholds: tuple[int, ...] = ()
         self.bind("<Configure>", lambda _e: self._redraw())
+
+    def _layout_metrics(self) -> dict[str, int]:
+        """フォント実測 linespace から本体・三角行・文字行の高さと間隔を算出する。"""
+        ls = max(10, int(self._scale_font.metrics("linespace")))
+        body_y0 = 3
+        body_h = max(20, int(round(ls * 1.55)))
+        body_y1 = body_y0 + body_h
+        tri_gap = max(2, int(round(ls * 0.18)))
+        tri_h = max(5, int(round(ls * 0.42)))
+        tri_half_w = max(3, int(round(tri_h * 0.65)))
+        tri_top = body_y1 + tri_gap
+        tri_bottom = tri_top + tri_h
+        label_gap = max(2, int(round(ls * 0.18)))
+        label_top = tri_bottom + label_gap
+        bottom_pad = max(2, int(round(ls * 0.15)))
+        total_h = label_top + ls + bottom_pad
+        return {
+            "ls": ls,
+            "body_y0": body_y0,
+            "body_y1": body_y1,
+            "tri_top": tri_top,
+            "tri_bottom": tri_bottom,
+            "tri_half_w": tri_half_w,
+            "label_top": label_top,
+            "total_h": total_h,
+        }
 
     def set_palette(self, palette: dict[str, str]) -> None:
         """テーマパレットを更新してゲージを再描画する。"""
@@ -324,19 +382,20 @@ class BatteryGauge(tk.Canvas):
     def _redraw(self) -> None:
         self.delete("all")
         p = self._palette
+        m = self._layout_metrics()
+        if int(float(self.cget("height") or 0)) != m["total_h"]:
+            self.configure(height=m["total_h"])
+
         w = self.winfo_width()
         if w <= 4:
             w = int(float(self.cget("width") or 280))
-        h = self.winfo_height()
-        if h <= 4:
-            h = int(float(self.cget("height") or 44))
 
-        cap_w = 6
+        cap_w = max(5, int(round(m["ls"] * 0.45)))
         cap_gap = 2
         body_x0 = 2
-        body_y0 = 3
+        body_y0 = m["body_y0"]
         body_x1 = max(body_x0 + 40, w - cap_w - cap_gap - 2)
-        body_y1 = max(body_y0 + 18, h - 18)
+        body_y1 = m["body_y1"]
         body_h = body_y1 - body_y0
 
         # 筐体本体と右端バッテリー端子キャップ
@@ -377,30 +436,42 @@ class BatteryGauge(tk.Canvas):
             tx = in_x0 + in_w * (pct / 100.0)
             self.create_line(tx, in_y0 + 1, tx, in_y1 - 1, fill=p["gauge_tick"], width=1)
 
-        # 下部スケール帯と通知閾値マーカー
-        scale_y = body_y1 + 2
-        label_y = body_y1 + 10
-        occupied_x: list[float] = [in_x0, in_x0 + in_w * 0.5, in_x1]
-        self.create_text(in_x0, label_y, text="0%", fill=p["fg_muted"], font=(FONT_FAMILY, 7), anchor="w")
-        self.create_text(
-            in_x0 + in_w * 0.5, label_y, text="50%", fill=p["fg_muted"], font=(FONT_FAMILY, 7), anchor="center"
-        )
-        self.create_text(in_x1, label_y, text="100%", fill=p["fg_muted"], font=(FONT_FAMILY, 7), anchor="e")
-
+        # 閾値三角マーカー専用行（文字行と完全分離し、三角表示に統一）
+        tri_top = m["tri_top"]
+        tri_bottom = m["tri_bottom"]
+        half_w = m["tri_half_w"]
         for th in self._thresholds:
             mx = in_x0 + in_w * (th / 100.0)
             self.create_polygon(
-                mx, scale_y,
-                mx - 3, scale_y + 5,
-                mx + 3, scale_y + 5,
+                mx, tri_top,
+                mx - half_w, tri_bottom,
+                mx + half_w, tri_bottom,
                 fill=COLOR_WARN,
                 outline="",
+                tags=("threshold_marker",),
             )
-            if all(abs(mx - ox) >= 26 for ox in occupied_x):
-                occupied_x.append(mx)
-                self.create_text(
-                    mx, label_y, text=f"{th}%", fill=p["status_warn"], font=(FONT_FAMILY, 7), anchor="center"
-                )
+
+        # スケール文字専用行（measure で衝突回避）
+        label_top = m["label_top"]
+        w0 = self._scale_font.measure("0%")
+        w50 = self._scale_font.measure("50%")
+        w100 = self._scale_font.measure("100%")
+        self.create_text(
+            in_x0, label_top, text="0%", fill=p["fg_muted"],
+            font=self._scale_font, anchor="nw", tags=("scale_label",),
+        )
+        mid_x = in_x0 + in_w * 0.5
+        gap_min = max(6, int(round(m["ls"] * 0.4)))
+        if (in_x0 + w0 + gap_min <= mid_x - w50 / 2.0) and (mid_x + w50 / 2.0 + gap_min <= in_x1 - w100):
+            self.create_text(
+                mid_x, label_top, text="50%", fill=p["fg_muted"],
+                font=self._scale_font, anchor="n", tags=("scale_label",),
+            )
+        if in_x0 + w0 + gap_min <= in_x1 - w100:
+            self.create_text(
+                in_x1, label_top, text="100%", fill=p["fg_muted"],
+                font=self._scale_font, anchor="ne", tags=("scale_label",),
+            )
 
 
 class App:
@@ -445,6 +516,9 @@ class App:
         self._conn_tone = "neutral"
         self._ws_tone = "ok" if ws.connected else "warn"
         self._status_tone = "neutral"
+        self._can_scroll = False
+        self._ui_tick_id: str | None = None
+        self._scroll_idle_id: str | None = None
 
         _configure_windows_platform()
         self.root = tk.Tk()
@@ -460,7 +534,8 @@ class App:
             self.notifier.resume()  # 初期接続済みなら休止状態を解除
         if self.local_http is not None:
             self.local_http.set_provider(self._shared_soc)
-        threading.Thread(target=self._poller, daemon=True).start()
+        self._poller_thread = threading.Thread(target=self._poller, daemon=True)
+        self._poller_thread.start()
         self._ui_tick()
 
     def _apply_window_icon(self) -> None:
@@ -615,6 +690,59 @@ class App:
         }.get(tone, p["fg_secondary"])
         self.status_line.configure(fg=color)
 
+    # --- スクロール制御 ---
+    def _on_scroll_canvas_configure(self, event) -> None:
+        if getattr(self, "_styled_ui", False) is not True:
+            return
+        self._scroll_canvas.itemconfigure(self._scroll_win_id, width=max(1, event.width))
+        self._sync_scrollregion()
+
+    def _schedule_sync_scrollregion(self) -> None:
+        if getattr(self, "_styled_ui", False) is not True:
+            return
+        if self._scroll_idle_id is not None:
+            try:
+                self.root.after_cancel(self._scroll_idle_id)
+            except tk.TclError:
+                pass
+        try:
+            self._scroll_idle_id = self.root.after_idle(self._sync_scrollregion)
+        except tk.TclError:
+            self._scroll_idle_id = None
+
+    def _sync_scrollregion(self) -> None:
+        self._scroll_idle_id = None
+        if getattr(self, "_styled_ui", False) is not True:
+            return
+        try:
+            if not self.root.winfo_exists():
+                return
+            canvas = self._scroll_canvas
+            inner = self._scroll_inner
+            canvas_w = max(1, canvas.winfo_width())
+            canvas_h = canvas.winfo_height()
+            content_h = max(1, inner.winfo_reqheight())
+            canvas.configure(scrollregion=(0, 0, canvas_w, content_h))
+            need_scroll = canvas_h > 1 and content_h > canvas_h + 1
+            self._can_scroll = need_scroll
+            if need_scroll:
+                if self._scrollbar.winfo_manager() != "pack":
+                    self._scrollbar.pack(side="right", fill="y", before=canvas)
+            else:
+                if self._scrollbar.winfo_manager() == "pack":
+                    self._scrollbar.pack_forget()
+                canvas.yview_moveto(0.0)
+        except tk.TclError:
+            return
+
+    def _on_mousewheel(self, event) -> None:
+        if getattr(self, "_styled_ui", False) is not True or not self._can_scroll:
+            return
+        delta = getattr(event, "delta", 0)
+        if delta:
+            step = -1 if delta > 0 else 1
+            self._scroll_canvas.yview_scroll(step, "units")
+
     # --- タブ制御（開いている方のタブ見出しを大きく強調） ---
     def select_tab(self, index: int) -> None:
         """表示するタブを切り替え、選択中タブの見出しを大きく強調する。"""
@@ -627,7 +755,17 @@ class App:
                 frame.pack(fill="both", expand=True)
             else:
                 frame.pack_forget()
-        self._style_tabs()
+        if getattr(self, "_styled_ui", False) is True:
+            # 設定タブ（idx==1）のみ保存バーを下部固定で表示する
+            if idx == 1:
+                if not self._save_bar.winfo_ismapped():
+                    self._save_bar.pack(side="bottom", fill="x", before=self._scroll_host)
+            else:
+                if self._save_bar.winfo_ismapped():
+                    self._save_bar.pack_forget()
+            self._scroll_canvas.yview_moveto(0.0)
+            self._style_tabs()
+            self._schedule_sync_scrollregion()
 
     def _style_tabs(self) -> None:
         if getattr(self, "_styled_ui", False) is not True:
@@ -719,6 +857,11 @@ class App:
             lbl.configure(bg=p["window"], fg=p["fg_primary"])
 
         self._tab_content.configure(bg=p["card"], highlightbackground=p["border"])
+        self._scroll_host.configure(bg=p["card"])
+        self._scroll_canvas.configure(bg=p["card"])
+        self._scroll_inner.configure(bg=p["card"])
+        self._save_bar.configure(bg=p["card"])
+        self._save_sep.configure(bg=p["border"])
         for frame in self._tab_frames:
             frame.configure(bg=p["card"])
         for wrap in self._tab_wraps:
@@ -766,7 +909,7 @@ class App:
         soc = snap.soc if snap else None
         state = snap.state if snap else STATE_UNSET
         _, _, val_color = _soc_gauge_colors(soc, state, p)
-        self._soc_value_label.configure(bg=p["card"], fg=val_color)
+        self.battery_label.configure(bg=p["card"], fg=val_color)
 
         self._style_tabs()
         self._style_theme_buttons()
@@ -805,9 +948,9 @@ class App:
         container.pack(fill="both", expand=True)
         self._window_frames.append(container)
 
-        # 1. ヘッダーバー
+        # 1. ヘッダーバー（上部固定）
         header = tk.Frame(container, bg=p["window"])
-        header.pack(fill="x", pady=(0, 8))
+        header.pack(side="top", fill="x", pady=(0, 8))
         self._window_frames.append(header)
 
         header_left = tk.Frame(header, bg=p["window"])
@@ -846,9 +989,9 @@ class App:
         )
         self.lang_button.pack(side="right")
 
-        # 2. 常時表示ヒーローバッテリーカード
+        # 2. 常時表示ヒーローバッテリーカード（上部固定）
         hero, _ = self._make_card(container)
-        hero.pack(fill="x", pady=(0, 10))
+        hero.pack(side="top", fill="x", pady=(0, 10))
 
         hero_top = tk.Frame(hero, bg=p["card"])
         hero_top.pack(fill="x")
@@ -860,7 +1003,7 @@ class App:
         soc_box.grid(row=0, column=0, sticky="nw", padx=(0, 12))
         self._card_frames.append(soc_box)
 
-        self._soc_value_label = tk.Label(
+        self.battery_label = tk.Label(
             soc_box,
             text="--%",
             bg=p["card"],
@@ -868,7 +1011,7 @@ class App:
             font=(FONT_FAMILY, 26, "bold"),
             anchor="w",
         )
-        self._soc_value_label.pack(anchor="w")
+        self.battery_label.pack(anchor="w")
 
         self._soc_sub_label = tk.Label(
             soc_box,
@@ -885,21 +1028,47 @@ class App:
         gauge_col.grid(row=0, column=1, sticky="nsew")
         self._card_frames.append(gauge_col)
 
-        self.battery_label = tk.Label(
-            gauge_col,
-            text=t(lang, "battery"),
+        gauge_header = tk.Frame(gauge_col, bg=p["card"])
+        gauge_header.pack(fill="x", pady=(2, 4))
+        self._card_frames.append(gauge_header)
+
+        self._hero_name_label = tk.Label(
+            gauge_header,
+            text=t(lang, "device_short_name"),
             bg=p["card"],
             fg=p["fg_secondary"],
             font=(FONT_FAMILY, 10, "bold"),
             anchor="w",
         )
-        self.battery_label.pack(fill="x", pady=(2, 4))
-        self._secondary_labels.append(self.battery_label)
+        self._hero_name_label.pack(side="left")
+        self._secondary_labels.append(self._hero_name_label)
 
-        self.progress = BatteryGauge(gauge_col, height=44, width=300)
+        self.updated_label = tk.Label(
+            gauge_header,
+            text=t(lang, "last_update") + ": -",
+            bg=p["card"],
+            fg=p["fg_muted"],
+            font=(FONT_FAMILY, 8),
+            anchor="e",
+        )
+        self.updated_label.pack(side="right")
+        self._muted_labels.append(self.updated_label)
+
+        self.progress = BatteryGauge(gauge_col, width=300)
         self.progress.pack(fill="x", expand=True)
         self.progress.set_palette(p)
         self.progress.set_reading(None, STATE_UNSET, self.settings.thresholds)
+
+        self._thresholds_summary_label = tk.Label(
+            gauge_col,
+            text=_alerts_summary_text(lang, self.settings.thresholds),
+            bg=p["card"],
+            fg=p["fg_muted"],
+            font=(FONT_FAMILY, 8),
+            anchor="w",
+        )
+        self._thresholds_summary_label.pack(fill="x", pady=(2, 0))
+        self._muted_labels.append(self._thresholds_summary_label)
 
         # ステータスバッジ行
         badge_row = tk.Frame(hero, bg=p["card"])
@@ -911,17 +1080,6 @@ class App:
         self.ws_label = self._make_pill(badge_row, t(lang, "xsoverlay_stopped"))
         self.ws_label.pack(side="left", padx=(0, 6))
         self._set_pill_tone(self.ws_label, self._ws_tone)
-
-        self.updated_label = tk.Label(
-            badge_row,
-            text=t(lang, "last_update") + ": -",
-            bg=p["card"],
-            fg=p["fg_muted"],
-            font=(FONT_FAMILY, 8),
-            anchor="e",
-        )
-        self.updated_label.pack(side="right")
-        self._muted_labels.append(self.updated_label)
 
         # クイックアクションバー
         action_row = tk.Frame(hero, bg=p["card"])
@@ -941,9 +1099,34 @@ class App:
         )
         self.settings_button.pack(side="right")
 
-        # 3. カスタムタブバー（開いている方のタブ見出しを大きく強調）＋タブ領域
+        # 3. フッターステータスバー（下部固定：必ず先に pack して縮み時にも押し出されないようにする）
+        wrap_w = int(round(460 * scale))
+        dev_wrap_w = int(round(220 * scale))
+
+        self._footer_frame = tk.Frame(
+            container,
+            bg=p["card_inner"],
+            highlightbackground=p["border"],
+            highlightthickness=1,
+            padx=10,
+            pady=6,
+        )
+        self._footer_frame.pack(side="bottom", fill="x")
+        self.status_line = tk.Label(
+            self._footer_frame,
+            text="",
+            bg=p["card_inner"],
+            fg=p["fg_secondary"],
+            font=(FONT_FAMILY, 8),
+            anchor="w",
+            justify="left",
+            wraplength=wrap_w,
+        )
+        self.status_line.pack(fill="x")
+
+        # 4. カスタムタブバー（開いている方のタブ見出しを大きく強調）＋スクロール可能なタブ本体
         self._tab_bar = tk.Frame(container, bg=p["window"])
-        self._tab_bar.pack(fill="x")
+        self._tab_bar.pack(side="top", fill="x")
         self._window_frames.append(self._tab_bar)
 
         self._tab_content = tk.Frame(
@@ -954,7 +1137,36 @@ class App:
             padx=10,
             pady=10,
         )
-        self._tab_content.pack(fill="both", expand=True, pady=(0, 8))
+        self._tab_content.pack(side="top", fill="both", expand=True, pady=(0, 8))
+
+        # 設定タブ下部固定の保存バー（select_tab(1) 時のみ表示）
+        self._save_bar = tk.Frame(self._tab_content, bg=p["card"])
+        self._save_sep = tk.Frame(self._save_bar, height=1, bg=p["border"])
+        self._save_sep.pack(fill="x", pady=(6, 8))
+        self.save_btn = self._make_button(
+            self._save_bar, t(lang, "button_save"), self.save, primary=True
+        )
+        self.save_btn.pack(side="right")
+
+        # スクロール可能ホスト
+        self._scroll_host = tk.Frame(self._tab_content, bg=p["card"])
+        self._scroll_host.pack(side="top", fill="both", expand=True)
+        self._scroll_canvas = tk.Canvas(
+            self._scroll_host, bg=p["card"], highlightthickness=0, bd=0, width=1, height=1
+        )
+        self._scrollbar = tk.Scrollbar(
+            self._scroll_host, orient="vertical", command=self._scroll_canvas.yview
+        )
+        self._scroll_canvas.configure(yscrollcommand=self._scrollbar.set)
+        self._scroll_canvas.pack(side="left", fill="both", expand=True)
+
+        self._scroll_inner = tk.Frame(self._scroll_canvas, bg=p["card"])
+        self._scroll_win_id = self._scroll_canvas.create_window(
+            (0, 0), window=self._scroll_inner, anchor="nw"
+        )
+        self._scroll_canvas.bind("<Configure>", self._on_scroll_canvas_configure)
+        self._scroll_inner.bind("<Configure>", lambda _e: self._sync_scrollregion())
+        self.root.bind("<MouseWheel>", self._on_mousewheel)
 
         for idx, key in enumerate(("tab_overview", "tab_settings")):
             wrap = tk.Frame(self._tab_bar, bg=p["window"])
@@ -978,12 +1190,10 @@ class App:
             tbtn.bind("<Leave>", lambda _e, i=idx: self._on_tab_hover(i, False))
             self._tab_buttons.append(tbtn)
 
-            page = tk.Frame(self._tab_content, bg=p["card"])
+            page = tk.Frame(self._scroll_inner, bg=p["card"])
             self._tab_frames.append(page)
 
         tab_overview, tab_settings = self._tab_frames
-        wrap_w = int(round(490 * scale))
-        dev_wrap_w = int(round(235 * scale))
 
         # --- タブ1: 状態・詳細 ---
         dev_card, self._section_device = self._make_card(tab_overview, t(lang, "section_device"))
@@ -1059,7 +1269,7 @@ class App:
         self.fw_current = tk.Label(fw_info, text=t(lang, "fw_current") + ": -", **label_kw)
         self.fw_current.pack(fill="x", pady=1)
         self.fw_latest = tk.Label(
-            fw_info, text=t(lang, "fw_latest") + ": -", wraplength=int(round(310 * scale)), **label_kw
+            fw_info, text=t(lang, "fw_latest") + ": -", wraplength=int(round(300 * scale)), **label_kw
         )
         self.fw_latest.pack(fill="x", pady=1)
         self.fw_verified = tk.Label(fw_info, text=t(lang, "fw_verified_at") + ": -", **label_kw)
@@ -1143,7 +1353,7 @@ class App:
         self._entries.extend([th_entry, host_entry])
 
         opt_card, self._section_options = self._make_card(tab_settings, t(lang, "section_options"))
-        opt_card.pack(fill="x", pady=(0, 8))
+        opt_card.pack(fill="x")
 
         cb_kw = {
             "bg": p["card"],
@@ -1228,57 +1438,52 @@ class App:
         self._theme_hint_label.pack(fill="x", pady=(2, 0))
         self._muted_labels.append(self._theme_hint_label)
 
-        save_bar = tk.Frame(tab_settings, bg=p["card"])
-        save_bar.pack(fill="x", pady=(4, 0))
-        self._card_frames.append(save_bar)
-        self.save_btn = self._make_button(
-            save_bar, t(lang, "button_save"), self.save, primary=True
-        )
-        self.save_btn.pack(side="right")
-
-        # 4. フッターステータスバー
-        self._footer_frame = tk.Frame(
-            container,
-            bg=p["card_inner"],
-            highlightbackground=p["border"],
-            highlightthickness=1,
-            padx=10,
-            pady=6,
-        )
-        self._footer_frame.pack(fill="x")
-        self.status_line = tk.Label(
-            self._footer_frame,
-            text="",
-            bg=p["card_inner"],
-            fg=p["fg_secondary"],
-            font=(FONT_FAMILY, 8),
-            anchor="w",
-            justify="left",
-            wraplength=wrap_w,
-        )
-        self.status_line.pack(fill="x")
-
-        self.select_tab(0)
         self._apply_language()
         self._apply_theme()
 
-        # タブ切替や長文表示でウィンドウサイズが変わらないよう、両タブの最大要求寸法で初期サイズを固定
+        # 両タブの理想サイズを計測しつつ、作業領域内に制限して初期サイズと最小サイズを分離する
         self.select_tab(1)
         self.root.update_idletasks()
-        req_w_1 = self.root.winfo_reqwidth()
-        req_h_1 = self.root.winfo_reqheight()
+        self._scroll_canvas.configure(
+            width=max(1, self._scroll_inner.winfo_reqwidth()),
+            height=max(1, self._scroll_inner.winfo_reqheight()),
+        )
+        self.root.update_idletasks()
+        ideal_w_1 = self.root.winfo_reqwidth()
+        ideal_h_1 = self.root.winfo_reqheight()
+
         self.select_tab(0)
         self.root.update_idletasks()
-        init_w = max(int(round(560 * scale)), self.root.winfo_reqwidth(), req_w_1)
-        init_h = max(int(round(500 * scale)), self.root.winfo_reqheight(), req_h_1)
-        self.root.minsize(init_w, init_h)
+        self._scroll_canvas.configure(
+            width=max(1, self._scroll_inner.winfo_reqwidth()),
+            height=max(1, self._scroll_inner.winfo_reqheight()),
+        )
+        self.root.update_idletasks()
+        ideal_w_0 = self.root.winfo_reqwidth()
+        ideal_h_0 = self.root.winfo_reqheight()
+
+        # スクロール可能状態に戻す
+        self._scroll_canvas.configure(width=1, height=1)
+        self.root.update_idletasks()
+
+        work_w, work_h = _work_area_size(self.root)
+        max_w = max(360, work_w - int(round(28 * scale)))
+        max_h = max(360, work_h - int(round(64 * scale)))
+
+        init_w = min(max_w, max(int(round(560 * scale)), ideal_w_0, ideal_w_1))
+        init_h = min(max_h, max(int(round(500 * scale)), ideal_h_0, ideal_h_1))
+        min_w = min(init_w, max(360, int(round(440 * scale))))
+        min_h = min(init_h, max(360, int(round(420 * scale))))
+
+        self.root.minsize(min_w, min_h)
         self.root.geometry(f"{init_w}x{init_h}")
+        self.root.update_idletasks()
+        self._sync_scrollregion()
 
     def _apply_language(self) -> None:
         """言語切替時に静的ラベルを再適用する（動的ラベルは _ui_tick で更新）。"""
         lang = self.settings.language
         self.root.title(t(lang, "app_title"))
-        self.battery_label.config(text=t(lang, "battery"))
         self.wrist_label.config(
             text=t(lang, "wrist_on") if self.settings.wrist_battery_display else t(lang, "wrist_hold")
         )
@@ -1299,6 +1504,10 @@ class App:
 
         if getattr(self, "_styled_ui", False) is True:
             self._header_title_label.config(text=t(lang, "app_title"))
+            self._hero_name_label.config(text=t(lang, "device_short_name"))
+            self._thresholds_summary_label.config(
+                text=_alerts_summary_text(lang, self.settings.thresholds)
+            )
             self._tab_buttons[0].config(text=t(lang, "tab_overview"))
             self._tab_buttons[1].config(text=t(lang, "tab_settings"))
             if self._section_device is not None:
@@ -1326,6 +1535,10 @@ class App:
                 self._soc_sub_label.config(text="")
             if self._tray is not None and getattr(self._tray, "visible", False):
                 self._tray.title = self._tray_title(lang, self._tray_soc)
+            self._schedule_sync_scrollregion()
+        else:
+            # テスト用の最小モック互換
+            self.battery_label.config(text=t(lang, "battery"))
 
     def toggle_language(self) -> None:
         self.settings.language = "en" if self.settings.language == "ja" else "ja"
@@ -1386,6 +1599,9 @@ class App:
                     self.notifier.pause()  # 停止時休止、復帰時再開
 
     def _ui_tick(self) -> None:
+        stop = getattr(self, "_stop", None)
+        if stop is not None and stop.is_set():
+            return
         lang = self.settings.language
         # ワーカー/pystrayスレッドの結果をメインスレッドで適用する
         while True:
@@ -1412,29 +1628,32 @@ class App:
         now = time.monotonic()
         if not self._target_pending and snap is not None and now - self._last_display >= self.settings.display_interval_seconds:
             self._last_display = now
-            if snap.soc is not None:
-                # 失効前の保持残量（STATE_FAILED含む）も言語切替後に再描画する
-                self.progress["value"] = snap.soc
-                self.battery_label.config(
-                    text=f"{t(lang, 'battery')}: {snap.soc}%"
-                    + (f" (FW {snap.version})" if snap.version else "")
-                )
-            elif snap.soc is None:
-                self.progress["value"] = 0
-                self.battery_label.config(text=f"{t(lang, 'battery')}: -")
-
-            if isinstance(getattr(self, "progress", None), BatteryGauge):
-                self.progress.set_reading(snap.soc, snap.state, self.settings.thresholds)
             if getattr(self, "_styled_ui", False) is True:
                 if snap.soc is not None:
+                    self.progress["value"] = snap.soc
                     _, _, val_color = _soc_gauge_colors(snap.soc, snap.state, self._palette)
-                    self._soc_value_label.config(text=f"{snap.soc}%", fg=val_color)
+                    self.battery_label.config(text=f"{snap.soc}%", fg=val_color)
                     self._soc_sub_label.config(
                         text=t(lang, "battery_retained") if snap.state == STATE_FAILED else ""
                     )
                 else:
-                    self._soc_value_label.config(text="--%", fg=self._palette["fg_muted"])
+                    self.progress["value"] = 0
+                    self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
                     self._soc_sub_label.config(text=t(lang, "battery_no_data"))
+            else:
+                if snap.soc is not None:
+                    # 失効前の保持残量（STATE_FAILED含む）も言語切替後に再描画する
+                    self.progress["value"] = snap.soc
+                    self.battery_label.config(
+                        text=f"{t(lang, 'battery')}: {snap.soc}%"
+                        + (f" (FW {snap.version})" if snap.version else "")
+                    )
+                else:
+                    self.progress["value"] = 0
+                    self.battery_label.config(text=f"{t(lang, 'battery')}: -")
+
+            if isinstance(getattr(self, "progress", None), BatteryGauge):
+                self.progress.set_reading(snap.soc, snap.state, self.settings.thresholds)
 
             state_text = {
                 STATE_OK: t(lang, "state_ok"),
@@ -1524,7 +1743,7 @@ class App:
                 ):
                     self._last_fw_check = now_dt
                     self._fw_check_worker(current)
-        self.root.after(1000, self._ui_tick)
+        self._ui_tick_id = self.root.after(1000, self._ui_tick)
 
     # --- アクション（UIスレッドで同期I/Oしない。ワーカースレッド＋queue適用） ---
     def test_connection(self) -> None:
@@ -1704,8 +1923,38 @@ class App:
                 snap.state if snap else STATE_UNSET,
                 s.thresholds,
             )
+        if getattr(self, "_styled_ui", False) is True:
+            self._thresholds_summary_label.config(
+                text=_alerts_summary_text(lang, s.thresholds)
+            )
         self.status_line.config(text=t(lang, "settings_saved" if registered else "startup_error"))
         self._set_status_tone("ok" if registered else "warn")
+
+    def destroy(self) -> None:
+        """保留中のタイマーとワーカースレッドを停止し、ウィンドウを安全に破棄する。"""
+        self._stop.set()
+        self._commands.put(None)
+        if getattr(self, "_ui_tick_id", None) is not None:
+            try:
+                self.root.after_cancel(self._ui_tick_id)
+            except tk.TclError:
+                pass
+            self._ui_tick_id = None
+        if getattr(self, "_scroll_idle_id", None) is not None:
+            try:
+                self.root.after_cancel(self._scroll_idle_id)
+            except tk.TclError:
+                pass
+            self._scroll_idle_id = None
+        poller = getattr(self, "_poller_thread", None)
+        if poller is not None and poller.is_alive() and poller is not threading.current_thread():
+            poller.join(timeout=1.0)
+        self._window_icon_photo = None
+        self._header_icon_photo = None
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            pass
 
     def _hide_to_tray(self) -> None:
         """閉じるボタンはトレイへ格納する（終了しない。②）。"""
@@ -1725,6 +1974,19 @@ class App:
             self.root.mainloop()
         finally:
             self._stop.set()
+            self._commands.put(None)
+            if self._ui_tick_id is not None:
+                try:
+                    self.root.after_cancel(self._ui_tick_id)
+                except tk.TclError:
+                    pass
+                self._ui_tick_id = None
+            if self._scroll_idle_id is not None:
+                try:
+                    self.root.after_cancel(self._scroll_idle_id)
+                except tk.TclError:
+                    pass
+                self._scroll_idle_id = None
             if self.local_http is not None:
                 self.local_http.stop()
             if tray is not None:
