@@ -607,9 +607,17 @@ class App:
     def _wrist_status_text(self, lang: str) -> str:
         if not self.settings.openvr_driver_enabled:
             return t(lang, "wrist_off")
-        if getattr(self, "openvr_bridge", None) is not None and is_driver_registered():
+        if getattr(self, "openvr_bridge", None) is None:
+            return t(lang, "wrist_preview")
+        if is_driver_registered():
             return t(lang, "wrist_on")
         return t(lang, "wrist_hold")
+
+    def _sync_wrist_labels(self, lang: str) -> None:
+        status = self._wrist_status_text(lang)
+        self.wrist_label.config(text=status)
+        if hasattr(self, "_openvr_hint_label"):
+            self._openvr_hint_label.config(text=status)
 
     def _local_http_status_text(self, lang: str) -> str:
         if self.local_http is None:
@@ -1484,7 +1492,7 @@ class App:
         self.openvr_cb.pack(fill="x", pady=(4, 0))
         self._openvr_hint_label = tk.Label(
             opt_card,
-            text=t(lang, "openvr_hint"),
+            text="",
             bg=p["card"],
             fg=p["fg_muted"],
             font=(FONT_FAMILY, 8),
@@ -1622,11 +1630,9 @@ class App:
         """言語切替時に全ラベル・トレイメニューを再適用する。"""
         lang = self.settings.language
         self.root.title(t(lang, "app_title"))
-        self.wrist_label.config(text=self._wrist_status_text(lang))
+        self._sync_wrist_labels(lang)
         if hasattr(self, "openvr_cb"):
             self.openvr_cb.config(text=t(lang, "openvr_enable"))
-        if hasattr(self, "_openvr_hint_label"):
-            self._openvr_hint_label.config(text=t(lang, "openvr_hint"))
         self.thresholds_label.config(text=t(lang, "thresholds"))
         self.device_host_label.config(text=t(lang, "device_host"))
         self.auto_start_cb.config(text=t(lang, "auto_start"))
@@ -2133,7 +2139,7 @@ class App:
                 now_mono=self.monitor.clock_now(),
             )
         if hasattr(self, "wrist_label"):
-            self.wrist_label.config(text=self._wrist_status_text(lang))
+            self._sync_wrist_labels(lang)
         if isinstance(getattr(self, "progress", None), BatteryGauge):
             with self._snap_lock:
                 snap = self._snapshot

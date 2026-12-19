@@ -2,7 +2,13 @@
 
 [日本語](README.md) | English
 
-FT Battery Link shows the battery level and firmware version of your NareFace (NareTra), sends low-battery notifications through XSOverlay, and can expose FT battery level to XSOverlay's wrist battery list via the bundled SteamVR (OpenVR) virtual battery driver without modifying XSOverlay.
+Check the battery level and firmware version of your NareFace (NareTra) with FT Battery Link.
+
+- **Wrist display** — Look for **FT** in the battery list on your XSOverlay wrist panel.
+- **Low battery alerts** — Choose when XSOverlay alerts you. The defaults are 20%, 10% and 5%.
+- **Firmware** — Check the installed version and open the update guide.
+
+**To show FT on your wrist**, leave SteamVR driver registration enabled during setup. For the portable edition, [register the driver once](docs/features.en.md#wrist-display). In **Settings → Options**, select **Show battery level on the XSOverlay wrist panel** (on by default) and click **Save settings** if you changed it. Sharing with other tools can stay off.
 
 **Windows 10/11 x64 only.** Neither edition requires Python. This independent project is not endorsed or supported by NareMotion, XSOverlay, or Valve.
 

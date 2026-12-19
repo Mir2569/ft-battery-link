@@ -188,6 +188,7 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
         pytest.skip(f"Tk display unavailable: {exc}")
 
     try:
+        assert app.wrist_label.cget("text") == t(settings.language, "wrist_preview")
         app.root.withdraw()
         assert isinstance(app.progress, gui.BatteryGauge)
         assert app._window_icon_applied or app._window_icon_photo is not None
@@ -462,6 +463,88 @@ def test_real_gui_start_minimized_withdrawn_and_restore():
         app.root.update()
         assert app.root.state() == "normal"
         assert app.root.winfo_width() >= 360 and app.root.winfo_height() >= 360
+    finally:
+        app.destroy()
+        gc.collect()
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+def test_wrist_status_and_alert_settings(monkeypatch, scale):
+    original_tk = gui.tk.Tk
+
+    def scaled_tk(*args, **kwargs):
+        root = original_tk(*args, **kwargs)
+        root.tk.call("tk", "scaling", scale * 96 / 72)
+        return root
+
+    monkeypatch.setattr(gui.tk, "Tk", scaled_tk)
+    monkeypatch.setattr(gui, "_work_area_size", lambda root: (1920, 1000))
+    saved = MagicMock()
+    monkeypatch.setattr(gui, "save_settings", saved)
+    monkeypatch.setattr("ft_battery_link.auto_start.disable", lambda: True)
+    http = MagicMock()
+    http.status.return_value = gui.HTTP_DISABLED
+    registered = MagicMock(return_value=True)
+    monkeypatch.setattr(gui, "is_driver_registered", registered)
+    settings = config.Settings(language="ja", wrist_battery_display=False)
+    try:
+        monitor = MagicMock()
+        monitor.clock_now.return_value = 100.0
+        monitor.tick.return_value = BatterySnapshot(soc=76, version="1.0.4c", last_success=100.0, state=STATE_OK)
+        app = gui.App(settings, monitor, MagicMock(connected=True), local_http=http, openvr_bridge=MagicMock())
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+    try:
+        app.root.deiconify()
+        assert app.openvr_var.get() and not app.local_http_var.get()
+        for lang in ("ja", "en"):
+            if lang != app.settings.language:
+                app.toggle_language()
+            assert app.wrist_label.cget("text") == t(lang, "wrist_on")
+            registered.return_value = False
+            app._sync_wrist_labels(lang)
+            assert app.wrist_label.cget("text") == t(lang, "wrist_hold")
+            assert app._openvr_hint_label.cget("text") == t(lang, "wrist_hold")
+            registered.return_value = True
+            app._sync_wrist_labels(lang)
+            for state, key in (
+                (gui.HTTP_DISABLED, "local_http_disabled"),
+                (gui.HTTP_WAITING, "local_http_waiting"),
+                (gui.HTTP_ACTIVE, "local_http_active"),
+                (gui.HTTP_CONFLICT, "local_http_conflict"),
+            ):
+                http.status.return_value = state
+                app._sync_local_http_labels(lang)
+                assert app.local_http_label.cget("text") == t(lang, key)
+                assert app._settings_http_label.cget("text") == t(lang, key)
+            app.select_tab(1)
+            app.threshold_var.set("100")
+            app.save()
+            app.root.update()
+            saved.assert_not_called()
+            assert app.status_line.cget("text") == t(lang, "save_error")
+            for widget, key in (
+                (app.thresholds_label, "thresholds"),
+                (app._thresholds_hint_label, "thresholds_hint"),
+                (app.local_http_cb, "local_http_enable"),
+                (app.openvr_cb, "openvr_enable"),
+                (app._openvr_hint_label, "wrist_on"),
+                (app.save_btn, "button_save"),
+            ):
+                assert widget.cget("text") == t(lang, key)
+                assert widget.winfo_width() >= widget.winfo_reqwidth()
+            assert app.status_line.winfo_height() >= app.status_line.winfo_reqheight()
+            assert app._entries[0].winfo_width() >= 100 * scale
+        app.threshold_var.set("30, 15, 5")
+        app.openvr_var.set(False)
+        app.local_http_var.set(True)
+        app.save()
+        stored = saved.call_args.args[0]
+        assert stored.thresholds == [30, 15, 5]
+        assert stored.local_http_enabled and not stored.openvr_driver_enabled
+        assert app.wrist_label.cget("text") == t("en", "wrist_off")
+        assert app._openvr_hint_label.cget("text") == t("en", "wrist_off")
+        http.start.assert_called_once()
     finally:
         app.destroy()
         gc.collect()
