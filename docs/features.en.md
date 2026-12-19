@@ -26,21 +26,33 @@ Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay
 - Threshold notifications: silent notification once per stage at 20/10/5%, re-enabled at 25% or above; paused while XSOverlay is stopped, resumed on restart. `SendNotification` attaches the original app icon (`useBase64Icon`, falling back safely to no icon if loading fails)
 - Firmware shows the version reported by the device. Select **Open official Discord** for the latest release or **Open update guide** for instructions. The app does not check for updates or install firmware.
 - JA/EN GUI: system-following/dark/light theme switching, large color-coded battery percentage & custom threshold-marked battery gauge, connection/XSOverlay/wrist-display status, last update, Overview/Settings tabs with enlarged active tab header, FW fields, threshold editing, connection/notification tests, settings save, diagnostics, and original face+battery window/tray/EXE icons
-- Local HTTP compat (optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`, and serves the original app icon PNG on `GET /icon.png` (accessing `/icon.png` never triggers device fetches/notifications or alters `HTTP_ACTIVE` state). Never includes IP, settings, firmware version, or credentials. Does not add a wrist entry on its own
+- SteamVR virtual battery link (default ON): shares the already-fetched battery level with the bundled OpenVR virtual battery driver (`driver/ftbatterylink`) so XSOverlay's wrist battery list can show FT without modifying XSOverlay (no extra device traffic). Registered during setup and automatically unregistered on uninstall
+- Local HTTP battery endpoint (for external tools, optional, default OFF): when enabled, serves only the already-fetched battery integer (`0`–`100`) or `null` (when unset, expired, or switching targets) on `127.0.0.1:42137` `GET /ft`, and serves the original app icon PNG on `GET /icon.png` (accessing `/icon.png` never triggers device fetches/notifications or alters `HTTP_ACTIVE` state). Never includes IP, settings, firmware version, or credentials. Enabling this alone does not add FT to the standard XSOverlay wrist list
 - Tray resident, single-instance guard, optional auto-start (default OFF, with an option to start minimized to the system tray)
 
-## Local HTTP compatibility setup & disabling (optional, default OFF)
+## Wrist battery display (SteamVR virtual battery link, default ON)
 
-Intended for environments that already have a compatible display client reading `http://127.0.0.1:42137/ft` and `http://127.0.0.1:42137/icon.png`. By itself, this feature does not add an entry to XSOverlay's wrist battery list and never modifies XSOverlay files or ships/applies unofficial patches.
+FT Battery Link never modifies XSOverlay files. Instead, it exposes the already-fetched battery reading and a custom "FT" icon to XSOverlay's wrist battery list through the bundled SteamVR (OpenVR) virtual battery driver (`ftbatterylink`).
 
-- **Enable**: Make sure no other process is using `127.0.0.1:42137`, then turn ON "Local HTTP compat" on the Settings tab and click Save settings
-- **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the Manual host field on the Settings tab
-- **Disable**: Turn OFF the checkbox on the Settings tab and click Save settings to stop listening and release port `42137` immediately (also released on exit)
+- **How it works**: Writes the existing 30s polling snapshot to a local state file (`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`) with zero extra traffic to the device. It renders no visible 3D object in VR and avoids interfering with Left/Right controller assignments or VRChat Full-Body Tracking (FBT). When battery data is unset or expired or when the app exits, the virtual device disconnects automatically so stale readings never remain on your wrist
+- **Registration & removal**: The installer edition registers the driver automatically via `vrpathreg.exe` when the setup option (default ON) is checked, and unregisters it plus removes the state file on uninstall. For the portable edition, run `vrpathreg.exe adddriver "<extracted folder>\driver\ftbatterylink"` to register and `vrpathreg.exe removedriver "<extracted folder>\driver\ftbatterylink"` to unregister. If SteamVR or XSOverlay was running during registration, restart both once
+- **Toggle on / off**: Use **SteamVR virtual battery link (show FT in XSOverlay wrist battery list)** on the Settings tab and click **Save settings**
 - **Status meanings**:
-  - `waiting for reads`: listening, no recent `GET /ft` read yet
-  - `recent read (verify HMD display separately)`: indicates a successful `GET /ft` response only, distinct from verifying actual HMD rendering
-  - `port conflict`: another process already holds port `42137`; normal battery polling and WebSocket notifications continue unaffected
+  - `Wrist display: SteamVR link active (FT)`: enabled in Settings and `ftbatterylink` is registered with SteamVR
+  - `Wrist display: SteamVR driver not registered`: enabled in Settings, but the driver is not registered in SteamVR yet
+  - `Wrist display: disabled`: turned off on the Settings tab
 
-## Wrist display limitations
+See the [Issue #70 investigation (Japanese)](issue70_openvr_wrist_investigation.md) and [API investigation (Japanese)](investigation.md) for technical details.
 
-FT Battery Link uses XSOverlay notifications. It does not add entries to the wrist battery list or modify XSOverlay. See the [API investigation (Japanese)](investigation.md) for details.
+## Local HTTP battery endpoint (for external tools, optional, default OFF)
+
+Intended for local external tools or custom widgets on the same PC that read `http://127.0.0.1:42137/ft` and `http://127.0.0.1:42137/icon.png`. Enabling this alone does not add FT to the standard XSOverlay wrist battery list, and the app never modifies XSOverlay files or ships/applies unofficial patches.
+
+- **Enable**: Make sure no other process is using `127.0.0.1:42137`, then turn ON **Expose battery via local HTTP (127.0.0.1:42137, external tools, default OFF)** on the Settings tab and click **Save settings**
+- **If Baballonia uses a non-standard settings path**: Set `baballonia_settings_path` in `settings.json` to the custom `LocalSettings.json` path (default `%APPDATA%\ProjectBabble\ApplicationData\LocalSettings.json`), or enter the target in the Manual host field on the Settings tab
+- **Disable**: Turn OFF the checkbox on the Settings tab and click **Save settings** to stop listening and release port `42137` immediately (also released on exit)
+- **Status meanings**:
+  - `Local HTTP: disabled (alone does not add FT to XSOverlay wrist list)`: default inactive state
+  - `Local HTTP: listening (no external reader connected)`: listening, no recent `GET /ft` read yet
+  - `Local HTTP: active (read by external local tool)`: a local tool read `GET /ft` recently
+  - `Local HTTP: port conflict (42137 in use; monitoring continues)`: another process already holds port `42137`; normal battery polling, WebSocket notifications, and SteamVR wrist link continue unaffected

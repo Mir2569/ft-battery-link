@@ -2,6 +2,6 @@ About FT Battery Link
 
 FT Battery Link is an unofficial app developed by an individual. It is not endorsed or supported by NareMotion, XSOverlay, or Valve.
 
-The app reads the battery level and firmware version from NareFace on your LAN and sends notifications through XSOverlay. Settings and the last working device IP address are stored on this PC.
+The app reads the battery level and firmware version from NareFace on your LAN, sends notifications through XSOverlay, and can expose the battery level to the wrist battery list via the bundled SteamVR virtual battery driver. Settings and the last working device IP address are stored on this PC.
 
 The app is provided without warranty under the MIT License below. See the licenses folder in the installation directory for third-party licenses.

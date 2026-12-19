@@ -30,9 +30,11 @@ SendNotification の jsonData 全フィールド（原文表より）: title, co
 - **判断**: 公式 WebSocket API で手首の既存電池一覧に FT と残量を追加する手段は存在しない。
 - 独立パネルや通知だけでは仕様上の達成扱いにしない。
 
-### 保留判定
+### 保留判定（XSOverlay WebSocket API / 本体パッチ経路）
 
-ローカルパッチ経路は §2（Steam規約）により許可不明→**手首表示の実装と公開は保留**。残量と現在のFW版は機器から読み取り、通知にはXSOverlayの公式APIを使用する。最新版の入手先は公式Discordを案内する。
+ローカルパッチ経路は §2（Steam規約）により許可不明→**XSOverlay 本体の改変・パッチ配布は不採用（保留維持）**。残量と現在のFW版は機器から読み取り、通知にはXSOverlayの公式APIを使用する。最新版の入手先は公式Discordを案内する。
+
+> **追補（Issue #70）**: XSOverlay 本体を一切改変せず、SteamVR（OpenVR）公式の `IServerTrackedDeviceProvider` / `ITrackedDeviceServerDriver`（BSD 3-Clause License）を用いた同梱仮想バッテリードライバー（`ftbatterylink`）経由で手首の電池一覧へ残量を提供する方式を別途調査・採用した（詳細: [Issue #70 技術調査](issue70_openvr_wrist_investigation.md)）。
 
 ### 問い合わせ文（作成のみ・未送信）
 
