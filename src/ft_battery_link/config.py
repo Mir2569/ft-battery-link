@@ -78,6 +78,7 @@ class Settings:
     auto_start: bool = False  # 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU実行）
     auto_start_minimized: bool = False  # 自動起動時に最小化状態（タスクトレイのみ）で起動
     local_http_enabled: bool = False  # 互換ローカルHTTP提供（127.0.0.1:42137・既定OFF）
+    openvr_driver_enabled: bool = True  # SteamVR (OpenVR) 仮想バッテリー連携（既定ON）
     theme: str = "system"  # "system" | "dark" | "light"
 
     def validated(self) -> "Settings":
@@ -101,6 +102,7 @@ class Settings:
             "auto_start",
             "auto_start_minimized",
             "local_http_enabled",
+            "openvr_driver_enabled",
         ):
             if not isinstance(s[key], bool):
                 s[key] = getattr(d, key)

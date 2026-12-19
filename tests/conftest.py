@@ -10,6 +10,7 @@ def offline(monkeypatch, tmp_path):
         pytest.fail("テスト中の実通信は禁止")
 
     monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     connect = socket.socket.connect
     connect_ex = socket.socket.connect_ex
     sendto = socket.socket.sendto

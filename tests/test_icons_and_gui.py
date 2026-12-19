@@ -690,13 +690,12 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     ]
     app.ws.send_notification.side_effect = [True, True, False, False]
 
-    def stop_cmd():
-        applied.append(True)
-        app._stop.set()
-
+    # 通知失敗の処理を完了した後、別のコマンドで停止する。
     app._commands.put("test")
-    app._commands.put(stop_cmd)
+    app._commands.put(lambda: applied.append(True))
+    app._commands.put(app._stop.set)
     app._poller()
+    app.monitor.tick.assert_called_once_with()
     assert applied == [True]
     app.notifier.confirm.assert_called_once()
     app.notifier.rollback.assert_called_once()
