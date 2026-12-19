@@ -19,10 +19,10 @@
   - `fetch_interval_seconds`, `display_interval_seconds`, `expire_seconds`（取得・表示更新・失効周期）
   - `xsoverlay_ws_url`（ループバック WebSocket URL のみ受理）
   - `wrist_battery_display`（旧互換用の未使用フラグ）
-  - `openvr_driver_enabled`（SteamVR 仮想バッテリー連携の有効設定・既定 ON）
+  - `openvr_driver_enabled`（手首のバッテリー表示・既定オン）
   - `auto_start`（保存時の設定。EXE起動時はセットアップと共通の HKCU Run キー `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` の `FTBatteryLink` 登録を優先）
   - `auto_start_minimized`（自動起動時の最小化・タスクトレイのみ起動設定。EXE起動時は上記 HKCU Run キーの `--minimized` 登録も参照）
-  - `local_http_enabled`（外部連携向けローカル HTTP 機能の有効設定）
+  - `local_http_enabled`（このPCの外部ツールとの残量共有・既定オフ）
 - `%APPDATA%\FTBatteryLink\state.json`: 残量取得に成功した LAN 内 IP（検証済み最終 IP）と確認日時。この PC のローカルのみで、外部送信・同期しません
 - `%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`: 同梱の SteamVR（OpenVR）仮想バッテリードライバー（`ftbatterylink`）と共有するローカル一時状態ファイル。`schema_version`、`status`（`ok` / `unset` / `expired` / `stopped`）、残量整数 `soc`（`0`〜`100` または `null`）、更新時刻ミリ秒、失効秒数のみを含み、IP アドレス・ホスト名・FW 版・設定・認証情報は一切含みません。連携無効化・アプリ終了時に停止状態（`soc: null`）へ更新され、アンインストール時に削除されます
 - Baballonia の `LocalSettings.json` を最大 1 MiB までローカルで解析し、使用するのは `LastOpenedFaceCamera` キーの値だけです。設定全文・認証情報を保存しません
@@ -63,10 +63,10 @@
   - `fetch_interval_seconds`, `display_interval_seconds`, `expire_seconds` (fetch, display refresh, and expiry intervals)
   - `xsoverlay_ws_url` (loopback WebSocket URLs only)
   - `wrist_battery_display` (legacy unused flag kept for schema compatibility)
-  - `openvr_driver_enabled` (SteamVR virtual battery link toggle, default ON)
+  - `openvr_driver_enabled` (wrist battery display, on by default)
   - `auto_start` (saved preference. The EXE reads the shared `FTBatteryLink` entry in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` at startup)
   - `auto_start_minimized` (start minimized to system tray on auto-start; the EXE also reads `--minimized` from that HKCU Run entry at startup)
-  - `local_http_enabled` (optional local HTTP endpoint toggle for external tools)
+  - `local_http_enabled` (battery sharing with other tools on this PC, off by default)
 - `%APPDATA%\FTBatteryLink\state.json`: stores the last LAN IPv4 that succeeded in reading battery state (verified last IP) and verification timestamp locally on this PC only; never sent or synced externally
 - `%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`: local state file shared with the bundled SteamVR (OpenVR) virtual battery driver (`ftbatterylink`). Contains only `schema_version`, `status` (`ok` / `unset` / `expired` / `stopped`), integer `soc` (`0`–`100` or `null`), epoch-ms timestamp, and TTL seconds—never device IPs, hostnames, firmware versions, settings, or credentials. Marked `stopped` (`soc: null`) on disable or exit and deleted on uninstall
 - Baballonia's `LocalSettings.json` is parsed locally up to 1 MiB, reading only `LastOpenedFaceCamera`; full settings and credentials are never stored

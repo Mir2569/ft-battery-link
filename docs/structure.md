@@ -31,6 +31,8 @@
 
 Windows x64 と Python 3.12 を使用します。[ビルドスクリプト](../scripts/build.py) でポータブル ZIP（`--openvr-include` または `OPENVR_INCLUDE_DIR` 指定時は MSVC x64 で `driver_ftbatterylink.dll` もビルドして同梱）を生成し、同じ内容を [Inno Setup](../scripts/setup.iss) に渡します。
 
+OpenVRヘッダーの指定を省略するとドライバーは同梱されません。手首表示を使う場合は、配布物に `driver/ftbatterylink/bin/win64/driver_ftbatterylink.dll` が含まれていることを確認してください。
+
 ```
 python -m venv .venv
 .venv\Scripts\activate      # PowerShell: .\.venv\Scripts\Activate.ps1

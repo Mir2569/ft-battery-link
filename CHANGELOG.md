@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- 手首表示と外部ツールへの残量共有を設定画面で区別し、通知する残量の入力例とエラー案内を改善。日英の手順と参考画像を更新。Clarified wrist display, external sharing and alert levels in both languages. Updated setup instructions and screenshots.
+
 - #70 別ドライブの SteamVR 検出と登録・解除失敗時の案内を追加。残量の有効期限を最終取得時刻から計算し、連携無効化・終了後の再表示と破損データによる誤表示を防止。Detect SteamVR on other drives and show recovery steps if registration or removal fails. Expire readings from the last successful fetch and reject late or malformed updates.
 
 - #70 XSOverlay 本体を改変せずに手首の電池一覧へ FT の残量と独自「FT」アイコンを表示する同梱 SteamVR（OpenVR）仮想バッテリードライバー（`ftbatterylink`）およびローカル状態ブリッジ（`openvr_bridge.py`、機器への追加通信なし）を追加。VR 空間への不要な 3D モデル描画や VRChat FBT・既存コントローラー/トラッカーへの干渉を防ぎ、コントローラーの隣へ配置する構成、セットアップ/アンインストールでの `vrpathreg` 自動登録・解除、GUI 設定（`openvr_driver_enabled`）・ローカル HTTP 説明の明確化・日英参考画像および関連文書の更新を実施。Added a bundled SteamVR (OpenVR) virtual battery driver (`ftbatterylink`) and local state bridge (`openvr_bridge.py`, zero extra device traffic) to display FT battery percentage and a custom "FT" icon in XSOverlay's wrist battery list without modifying XSOverlay, preventing 3D floor artifacts and VRChat FBT/controller/tracker interference while positioning FT beside the controllers, with automatic `vrpathreg` setup/uninstall handling, GUI setting (`openvr_driver_enabled`), clearer local HTTP wording, and updated JA/EN screenshots and documentation.

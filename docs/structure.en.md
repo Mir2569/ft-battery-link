@@ -31,6 +31,8 @@
 
 Use Python 3.12 on Windows x64. The [build script](../scripts/build.py) packages the portable ZIP (also compiling and bundling `driver_ftbatterylink.dll` with MSVC x64 when `--openvr-include` or `OPENVR_INCLUDE_DIR` is supplied) and passes its contents to [Inno Setup](../scripts/setup.iss).
 
+Without the OpenVR headers, the build omits the driver. To use the wrist display, check that the package includes `driver/ftbatterylink/bin/win64/driver_ftbatterylink.dll`.
+
 ```
 python -m venv .venv
 .venv\Scripts\activate      # PowerShell: .\.venv\Scripts\Activate.ps1
