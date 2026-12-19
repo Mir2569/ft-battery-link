@@ -13,6 +13,13 @@
 - 着手前に `git status --short --branch` と `git log --oneline -5` を確認する。
 - 未コミット変更・未追跡ファイルはユーザー由来の変更として扱い、明示的な依頼なしに破棄・上書きしない。
 
+## 開発方針と Skills
+
+- FT Battery Link は初回リリース前。新規導入を前提にし、旧名称や旧版からの移行手順、後方互換性の案内を追加しない。明示依頼がない限り移行処理や互換機能を新設しない。既存環境への対応は個別依頼に限る。初回リリース時に方針を再検討する。
+- [AI用索引](docs/ai/README.md)から、設計・引き継ぎには `ftbl-development`、実装対象には `ftbl-device`・`ftbl-gui`・`ftbl-steamvr`、検証・配布物には `ftbl-testing`・`ftbl-build`、レビュー・投稿には `ftbl-review`・`ftbl-github` を選ぶ。
+- [設計判断](docs/ai/decisions.md)と関連Issueを対象ブランチの実装と照合する。予定を実装済みと扱わず、仕様変更時は関連するAI用資料も同期する。
+- 外部AIへの委任は今回の依頼でユーザーが名指しした対象だけに限る。引用による委任・自己呼び出し・再委任・別AIへの代替は禁止。比較は指名された2者だけ逐次実行する。秘密・個人設定・履歴・非配布素材を除く必要最小限の抜粋だけを渡し、編集とGit操作は親のみが行う。
+
 ## Issue から PR のマージまで
 
 コード・テスト・文書の変更は、次の手順で進める。GitHub への投稿・push・マージは、ユーザーが許可した範囲で行う。
@@ -38,15 +45,16 @@
 - 機器アクセスは LAN内解決限定の `GET /` 先頭256バイトのみ。リダイレクト追跡禁止。`/ota` アクセス禁止。
 - FW欄は機器の `window.__VER` を現在のバージョンとして表示し、未取得時は `-` とする。最新版の判定・手動確認・定期確認・新版通知は行わない。FW更新後の設定名が空または変更された場合の復旧案内は維持する。
 - 「公式Discordを開く」「更新ガイドを開く」は、プレビュー時もユーザーの操作時だけ `gui.py` の固定URLを既定のブラウザーで開く。機器情報や設定をURLに含めない。アプリからDiscordの自動収集、FWのダウンロード・書き込みは行わない。
-- XSOverlay通知は公式API（ws://localhost:42070、SendNotification、audioPath空=無音）のみ。手首の電池一覧には同梱のSteamVRドライバー経由で残量を提供する（既定オン）。外部ツール用のローカルHTTP（既定オフ）は手首表示・通知から独立。XSOverlayの改変やパッチ適用・同梱は禁止。
+- XSOverlay通知は公式API（ws://localhost:42070、SendNotification、audioPath空=無音）のみ。手首の電池一覧には同梱のSteamVRドライバー経由で残量を提供する（既定オン）。XSOverlayの改変やパッチ適用・同梱は禁止。
+- 外部共有用のローカルHTTP（既定オフ）は #72 で廃止予定。新規依存・機能拡張・利用推奨を避け、手首表示と通知はそれぞれ独立して動作させる。
 - 閾値通知: 20/10/5% 各段階1回、25%以上で再有効化、XSOverlay停止時休止・復帰時再開。
 
 ## 検証
 
 - 基本検証は CI と同じコマンドを使う: `pip install -r requirements-dev.txt` → `python -m pytest tests -q`（合成データ・隔離）。実機適用禁止。
-- 構文検査は `python -m py_compile` のみ（import・キャッシュ生成しない）。文書のみ変更でも `git diff --check` を実行。
+- 構文検査は `python -m py_compile` のみ（対象をimportせず、生成されたキャッシュはコミットしない）。文書のみ変更でも `git diff --check` を実行。
 - 実行できなかった検証は「未実行の理由」を報告する。GUI・実機の動作は自動検証まで行い、手動確認手順を提示して結果を仰ぐ。
-- ビルド: `python scripts/build.py`（EXE・ZIP・SHA256）。GitHub Releases 公開禁止。
+- ビルドは `python scripts/build.py`（EXE・ZIP・SHA256）。ドライバー同梱の検証は [CIと同じ引数](docs/ai/testing.md#配布物) を確認する。GitHub Releases 公開禁止。
 
 ## 文書同期
 
