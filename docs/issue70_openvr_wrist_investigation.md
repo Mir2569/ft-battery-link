@@ -55,7 +55,7 @@
 
 1. **`TrackedDeviceClass_Controller (2)` ＋ 手割当オプトアウト**:
    - `TrackedDeviceClass_GenericTracker (3)` として登録した場合、FBT キャリブレーション時に SteamVR の `TrackerRole_Disabled` を参照せず全 `GenericTracker` を走査するアプリケーション（VRChat 等）でキャリブレーション対象に含まれるリスクがある。
-   - そのためデバイスクラスを `TrackedDeviceClass_Controller` とし、`Prop_ControllerRoleHint_Int32 = TrackedControllerRole_OptOut (3)` および `Prop_ControllerHandSelectionPriority_Int32 = -10000` を設定する。OpenVR 仕様上 `OptOut` ロールは左右の手コントローラー自動割当から除外されるため、既存の左右コントローラーを奪わず、かつ FBT トラッカーとしても検出されない。
+   - そのためデバイスクラスを `TrackedDeviceClass_Controller` とし、`Prop_ControllerRoleHint_Int32 = TrackedControllerRole_OptOut (3)` および `Prop_ControllerHandSelectionPriority_Int32 = -10000` を設定する。OpenVR 仕様上 `OptOut` ロールは左右の手コントローラー自動割当から除外されるため、左右のコントローラーやFBTトラッカーとの競合を避ける設計。実際の割り当てとキャリブレーションへの影響は使用環境で確認する。
 2. **面積ゼロの不可視レンダーモデル同梱**:
    - `Prop_RenderModelName_String` に指定したモデルが存在しない場合、SteamVR は標準の 3D メッシュ（`generic_tracker.obj` / 標準コントローラーモデル）へフォールバック描画する。
    - これを防ぐため、`generate_poc_icons.py` で有効な面積ゼロの `.obj` / `.mtl` / 完全透明 `.tga`（`{ftbatterylink}/rendermodels/ftbatterylink_ft`）をパッケージ内へ生成・同梱する。
@@ -75,7 +75,7 @@
 - 重複防止: 固定シリアル番号 `"FTBATLINK-NAREFACE-01"` により重複登録を防止する。
 - 導入・撤去:
   - インストーラー版（`scripts/setup.iss`）: セットアップのオプション（既定 ON）で `vrpathreg.exe adddriver "{app}\driver\ftbatterylink"` を実行し、アンインストール時（`usUninstall`）に `vrpathreg.exe removedriver` と `%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json` の削除を自動実行する。
-  - ポータブル版: `vrpathreg.exe adddriver / removedriver` で手動登録・解除でき、フォルダ削除のみでクリーンに撤去できる。
+  - ポータブル版: `vrpathreg.exe adddriver / removedriver` で手動登録・解除する。登録を解除してからフォルダーを削除する。
 
 ### 2.5 OpenVR SDK のライセンスと配布条件
 
@@ -100,5 +100,5 @@
 ## 4. 既存機能への影響
 
 - **XSOverlay WebSocket 通知（`ws://localhost:42070`）**: 影響なし。既存の 20/10/5% 無音通知・25% 再有効化・オリジナルアイコン付与をそのまま維持。
-- **ローカル HTTP（`127.0.0.1:42137`, `/ft`, `/icon.png`）**: 影響なし。外部ツール連携用（任意・既定 OFF）として独立維持し、GUI と文書で「単体では通常の XSOverlay 手首電池一覧に FT を追加しない」ことを明記。
+- **ローカル HTTP（`127.0.0.1:42137`, `/ft`, `/icon.png`）**: 影響なし。外部ツール連携用（任意・既定 OFF）として独立維持し、手首表示と通知には使用しない。
 - **機器アクセス・設定保存**: 影響なし。`%APPDATA%\FTBatteryLink\settings.json` に `openvr_driver_enabled`（`bool`、既定 `True`）を追加し、既存の全設定と互換性を保つ。

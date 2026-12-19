@@ -15,9 +15,17 @@
 - "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
 - No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
 - If the firmware version shows `-`, the device version is unavailable. Battery readings can still appear. If a link fails to open, check your default browser.
-- Shows "Wrist display: SteamVR driver not registered" → install with the setup option **Register SteamVR virtual battery driver** enabled on a PC with SteamVR installed. If you installed SteamVR afterwards or use the portable edition, run `vrpathreg.exe adddriver "<install or extracted folder>\driver\ftbatterylink"` using SteamVR's `vrpathreg.exe`
-- FT does not appear in XSOverlay's wrist battery list → (1) confirm FT Battery Link shows **Connected** with a valid reading (when unset, expired, or closed, FT disconnects so stale values are never shown), (2) confirm **SteamVR virtual battery link** is enabled on the Settings tab, and (3) restart SteamVR and XSOverlay once after driver registration and check SteamVR Settings → Startup / Shutdown → Manage Add-ons to ensure `ftbatterylink` is enabled
-- "Local HTTP: port conflict" → another process is using `127.0.0.1:42137`. Stop that process and click Save settings again (normal battery polling, notifications, and SteamVR wrist link continue)
+
+## FT is missing from the wrist battery list
+
+1. Keep FT Battery Link running. Check that it shows **Connected** and a percentage. If it shows `--%`, check the device connection first.
+2. Open **Settings → Options**. Select **Show battery level on the XSOverlay wrist panel** and click **Save settings**. Sharing with other tools can stay off.
+3. If you see **SteamVR driver not registered**, install SteamVR first, then run setup with **Register SteamVR virtual battery driver** selected. For a portable copy, follow the [driver registration steps](features.en.md#portable-driver-registration).
+4. Restart FT Battery Link, SteamVR and XSOverlay after registration. Check that `ftbatterylink` is enabled in SteamVR under **Settings → Startup / Shutdown → Manage Add-ons**. A registered driver may still be disabled or point to a folder you moved.
+
+## Sharing with other tools cannot start
+
+If the port is in use, check which app is using `127.0.0.1:42137`. Once the port is free, click **Save settings** again. This only affects external tools. Battery monitoring, wrist display and alerts continue.
 
 ## Settings and diagnostics
 
