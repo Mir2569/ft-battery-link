@@ -8,21 +8,21 @@
 // 安全設計:
 //   - 例外を vrserver プロセスへ絶対に漏らさない（全処理で捕捉）。
 //   - 状態ファイル不在・破損・未取得・失効・アプリ終了時は deviceIsConnected = false とする。
-//   - Prop_NeverTracked_Bool = true / Prop_IgnoreMotionForStandby_Bool = true /
-//     TrackedControllerRole_OptOut を設定し、位置追跡・スタンバイ・コントローラー割当を妨げない。
+//   - Prop_IgnoreMotionForStandby_Bool = true / TrackedControllerRole_OptOut を設定し、
+//     位置追跡・スタンバイ・左右コントローラー割当を妨げない。
 
 #include <openvr_driver.h>
+
+#include "state_json_parser.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <memory>
-#include <optional>
-#include <sstream>
 #include <string>
 
 namespace {
@@ -32,21 +32,11 @@ constexpr const char* kDeviceSerial = "FTBATLINK-NAREFACE-01";
 constexpr const char* kDeviceModel = "FT";
 constexpr const char* kDeviceManufacturer = "FT Battery Link (Unofficial)";
 constexpr const char* kTrackingSystemName = "ftbatterylink";
-constexpr int64_t kMaxFutureSkewMs = 60000;
 
-struct BatteryStateFile {
-    std::string status;                 // "ok" | "unset" | "expired" | "stopped"
-    std::optional<int> soc;             // 0..100 または nullopt
-    int64_t updated_at_epoch_ms = 0;    // UTC エポックミリ秒
-    int64_t ttl_seconds = 75;           // 失効までの秒数
-    bool valid = false;
-};
-
-struct EffectiveBatteryState {
-    bool connected = false;             // 有効な残量があり接続中とみなすか
-    float battery_fraction = 0.0f;      // 0.0f .. 1.0f
-    int soc_percent = -1;               // 0..100, 無効時は -1
-};
+using ftbatterylink::BatteryStateFile;
+using ftbatterylink::EffectiveBatteryState;
+using ftbatterylink::EvaluateBatteryState;
+using ftbatterylink::ReadStateFile;
 
 int64_t NowEpochMs() noexcept {
     using namespace std::chrono;
@@ -68,159 +58,6 @@ std::string DefaultStateFilePath() {
         return std::string(local_app_data) + "\\FTBatteryLink\\openvr_battery_state.json";
     }
     return "openvr_battery_state.json";
-}
-
-// 外部 JSON ライブラリに依存しない、フラット JSON オブジェクト向けの最小パーサー
-bool FindJsonValueStart(const std::string& json, const std::string& key, size_t& out_pos) {
-    const std::string needle = "\"" + key + "\"";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) {
-        return false;
-    }
-    pos += needle.size();
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\r' || json[pos] == '\n')) {
-        ++pos;
-    }
-    if (pos >= json.size() || json[pos] != ':') {
-        return false;
-    }
-    ++pos;
-    while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t' || json[pos] == '\r' || json[pos] == '\n')) {
-        ++pos;
-    }
-    if (pos >= json.size()) {
-        return false;
-    }
-    out_pos = pos;
-    return true;
-}
-
-std::optional<std::string> ParseJsonString(const std::string& json, const std::string& key) {
-    size_t pos = 0;
-    if (!FindJsonValueStart(json, key, pos) || json[pos] != '"') {
-        return std::nullopt;
-    }
-    ++pos;
-    std::string out;
-    while (pos < json.size()) {
-        const char ch = json[pos++];
-        if (ch == '"') {
-            return out;
-        }
-        if (ch == '\\' && pos < json.size()) {
-            out.push_back(json[pos++]);
-            continue;
-        }
-        out.push_back(ch);
-    }
-    return std::nullopt;
-}
-
-// 整数値または null を読み取る。存在しない・不正トークンの場合は false を返す。
-bool ParseJsonNullableInt64(const std::string& json, const std::string& key, std::optional<int64_t>& out_val) {
-    size_t pos = 0;
-    if (!FindJsonValueStart(json, key, pos)) {
-        return false;
-    }
-    if (json.compare(pos, 4, "null") == 0) {
-        out_val = std::nullopt;
-        return true;
-    }
-    size_t end = pos;
-    if (json[end] == '-') {
-        ++end;
-    }
-    const size_t digits_start = end;
-    while (end < json.size() && json[end] >= '0' && json[end] <= '9') {
-        ++end;
-    }
-    if (end == digits_start) {
-        return false;
-    }
-    // 小数点などが続く場合は厳格に拒否（整数のみ受理）
-    if (end < json.size() && (json[end] == '.' || json[end] == 'e' || json[end] == 'E')) {
-        return false;
-    }
-    try {
-        out_val = std::stoll(json.substr(pos, end - pos));
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
-
-BatteryStateFile ReadStateFile(const std::string& path, int64_t default_ttl_seconds) noexcept {
-    BatteryStateFile result;
-    result.ttl_seconds = default_ttl_seconds;
-    try {
-        std::ifstream ifs(path, std::ios::in | std::ios::binary);
-        if (!ifs.is_open()) {
-            return result;
-        }
-        std::ostringstream oss;
-        oss << ifs.rdbuf();
-        const std::string content = oss.str();
-        if (content.empty() || content.size() > 16384) {
-            return result;
-        }
-
-        const auto status = ParseJsonString(content, "status");
-        if (!status.has_value()) {
-            return result;
-        }
-        result.status = *status;
-
-        std::optional<int64_t> soc_raw;
-        if (!ParseJsonNullableInt64(content, "soc", soc_raw)) {
-            return result;
-        }
-        if (soc_raw.has_value()) {
-            if (*soc_raw < 0 || *soc_raw > 100) {
-                return result;
-            }
-            result.soc = static_cast<int>(*soc_raw);
-        } else {
-            result.soc = std::nullopt;
-        }
-
-        std::optional<int64_t> updated_raw;
-        if (!ParseJsonNullableInt64(content, "updated_at_epoch_ms", updated_raw) || !updated_raw.has_value()) {
-            return result;
-        }
-        result.updated_at_epoch_ms = *updated_raw;
-
-        std::optional<int64_t> ttl_raw;
-        if (ParseJsonNullableInt64(content, "ttl_seconds", ttl_raw) && ttl_raw.has_value() && *ttl_raw > 0) {
-            result.ttl_seconds = *ttl_raw;
-        }
-
-        result.valid = true;
-    } catch (...) {
-        result.valid = false;
-    }
-    return result;
-}
-
-EffectiveBatteryState EvaluateState(const BatteryStateFile& file, int64_t now_epoch_ms) noexcept {
-    EffectiveBatteryState eff;
-    if (!file.valid) {
-        return eff;
-    }
-    if (file.status != "ok" || !file.soc.has_value()) {
-        return eff;
-    }
-    if (*file.soc < 0 || *file.soc > 100) {
-        return eff;
-    }
-    // 失効判定および極端な未来時刻の拒否
-    const int64_t age_ms = now_epoch_ms - file.updated_at_epoch_ms;
-    if (age_ms < -kMaxFutureSkewMs || age_ms > file.ttl_seconds * 1000) {
-        return eff;
-    }
-    eff.connected = true;
-    eff.soc_percent = *file.soc;
-    eff.battery_fraction = static_cast<float>(*file.soc) / 100.0f;
-    return eff;
 }
 
 vr::ETrackedDeviceClass ParseDeviceClass(const std::string& name) noexcept {
@@ -330,7 +167,7 @@ public:
         }
         try {
             const BatteryStateFile parsed = ReadStateFile(state_file_path_, default_ttl_seconds_);
-            const EffectiveBatteryState next = EvaluateState(parsed, NowEpochMs());
+            const EffectiveBatteryState next = EvaluateBatteryState(parsed, NowEpochMs());
 
             const bool changed = !has_pushed_initial_ ||
                                  next.connected != last_state_.connected ||

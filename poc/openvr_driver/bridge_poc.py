@@ -114,12 +114,9 @@ class OpenVRBatteryStateBridge:
         mono = self._mono_clock() if now_mono is None else float(now_mono)
         soc = validate_soc(snapshot.soc)
 
-        if snapshot.state == STATE_OK and soc is not None:
-            status = BRIDGE_STATUS_OK
-            updated_ms = now_ms
-        elif snapshot.state == STATE_FAILED and soc is not None:
-            # 取得失敗中でも失効前の前回値があれば保持しつつ、経過時間分だけ更新時刻を戻して
-            # ドライバー側の TTL 判定とエンジン側の失効時刻を一致させる。
+        if snapshot.state in (STATE_OK, STATE_FAILED) and soc is not None:
+            # 取得周期内のキャッシュ再送 (STATE_OK) および一時失敗中の保持 (STATE_FAILED) の両方で、
+            # 実際の最終取得成功時刻 (last_success) から経過時間を引いて失効期限を維持する。
             status = BRIDGE_STATUS_OK
             elapsed_ms = 0
             if snapshot.last_success is not None:
@@ -177,33 +174,49 @@ def evaluate_state_file(
     if not raw or len(raw) > 16384:
         return EffectiveDriverState(False, None, None, "file_invalid_size")
 
+    def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        obj: dict[str, object] = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError(f"duplicate key: {k}")
+            obj[k] = v
+        return obj
+
     try:
-        data = json.loads(raw.decode("utf-8"))
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_no_duplicate_keys)
     except (UnicodeDecodeError, ValueError):
         return EffectiveDriverState(False, None, None, "json_invalid")
 
     if not isinstance(data, dict):
         return EffectiveDriverState(False, None, None, "json_not_object")
 
+    if "schema_version" in data:
+        sv = data["schema_version"]
+        if isinstance(sv, bool) or not isinstance(sv, int) or sv != SCHEMA_VERSION:
+            return EffectiveDriverState(False, None, None, "schema_invalid")
+
     status = data.get("status")
     if not isinstance(status, str):
         return EffectiveDriverState(False, None, None, "status_invalid")
 
+    if "soc" not in data:
+        return EffectiveDriverState(False, None, None, "soc_invalid")
     soc_raw = data.get("soc")
     if soc_raw is not None:
         if isinstance(soc_raw, bool) or not isinstance(soc_raw, int) or not (0 <= soc_raw <= 100):
             return EffectiveDriverState(False, None, None, "soc_invalid")
 
     updated_ms = data.get("updated_at_epoch_ms")
-    if isinstance(updated_ms, bool) or not isinstance(updated_ms, int):
+    if isinstance(updated_ms, bool) or not isinstance(updated_ms, int) or not 0 <= updated_ms < 2**63:
         return EffectiveDriverState(False, None, None, "timestamp_invalid")
 
-    ttl_raw = data.get("ttl_seconds", default_ttl_seconds)
-    ttl_seconds = (
-        ttl_raw
-        if not isinstance(ttl_raw, bool) and isinstance(ttl_raw, int) and ttl_raw > 0
-        else default_ttl_seconds
-    )
+    if "ttl_seconds" in data:
+        ttl_raw = data["ttl_seconds"]
+        if isinstance(ttl_raw, bool) or not isinstance(ttl_raw, int) or not 0 < ttl_raw <= (2**63 - 1) // 1000:
+            return EffectiveDriverState(False, None, None, "ttl_invalid")
+        ttl_seconds = ttl_raw
+    else:
+        ttl_seconds = default_ttl_seconds
 
     if status != BRIDGE_STATUS_OK or soc_raw is None:
         return EffectiveDriverState(False, None, None, f"inactive:{status}")

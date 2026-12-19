@@ -13,6 +13,7 @@ endif()
 
 add_library(driver_ftbatterylink SHARED
     src/driver_ftbatterylink.cpp
+    src/state_json_parser.h
 )
 
 target_include_directories(driver_ftbatterylink PRIVATE

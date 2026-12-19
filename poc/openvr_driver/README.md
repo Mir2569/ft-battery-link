@@ -8,6 +8,7 @@
 ## 構成
 
 - `src/driver_ftbatterylink.cpp`: OpenVR 仮想バッテリードライバー本体（Windows x64 / C++17）
+- `src/state_json_parser.h` / `src/state_json_c_api.cpp`: 外部依存なしの厳格 JSON パーサー・TTL 評価器および単体テスト用 C ABI ラッパー
 - `CMakeLists.txt`: OpenVR SDK ヘッダ（`openvr_driver.h`）を指定して `driver_ftbatterylink.dll` を単体ビルドする設定
 - `driver_package/`: SteamVR ドライバーパッケージ定義（`driver.vrdrivermanifest`, `resources/driver.vrresources`, `resources/settings/default.vrsettings`, `resources/input/ftbatterylink_profile.json`, `resources/localization/localization.json`）
 - `generate_poc_icons.py`: SteamVR 規約（32x32 / 64x64 `@2x`）の自作「FT」シルエット PNG アイコン 6 種と、デフォルト 3D メッシュへのフォールバックを防ぐ面積ゼロの不可視レンダーモデル（`ftbatterylink_ft.{obj,mtl,tga}`）を生成するスクリプト

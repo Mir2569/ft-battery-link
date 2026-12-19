@@ -1,7 +1,7 @@
 # Issue #70 技術調査・設計報告書：XSOverlay 非改変での手首電池一覧への FT 残量表示
 
-確認日: 2026-12-18  
-対象 Issue: [#70](https://github.com/Mir2569/ft-battery-link/issues/70)（関連: [#25](https://github.com/Mir2569/ft-battery-link/issues/25), [#35](https://github.com/Mir2569/ft-battery-link/issues/35)）  
+確認日: 2026-12-18<br>
+対象 Issue: [#70](https://github.com/Mir2569/ft-battery-link/issues/70)（関連: [#25](https://github.com/Mir2569/ft-battery-link/issues/25), [#35](https://github.com/Mir2569/ft-battery-link/issues/35)）<br>
 対象環境: Windows 10/11 x64
 
 ---

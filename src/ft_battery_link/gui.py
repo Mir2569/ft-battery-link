@@ -562,6 +562,11 @@ class App:
             self.notifier.resume()  # 初期接続済みなら休止状態を解除
         if self.local_http is not None:
             self.local_http.set_provider(self._shared_soc)
+        if self.openvr_bridge is not None:
+            self.openvr_bridge.set_enabled(
+                bool(settings.openvr_driver_enabled),
+                write_stopped=False,
+            )
         self._poller_thread = threading.Thread(target=self._poller, daemon=True)
         self._poller_thread.start()
         listen_activate_signal()
@@ -1702,12 +1707,16 @@ class App:
                 break
             if callable(command):
                 command()
+                if self._stop.is_set():
+                    break
             testing = command == "test"
             snap = self.monitor.test_fetch_now() if testing else self.monitor.tick()
+            if self._stop.is_set():
+                break
             with self._snap_lock:
                 self._snapshot = snap
             openvr_bridge = getattr(self, "openvr_bridge", None)
-            if openvr_bridge is not None and self.settings.openvr_driver_enabled:
+            if openvr_bridge is not None:
                 openvr_bridge.publish_snapshot(snap, now_mono=self.monitor.clock_now())
             if testing:
                 self._post(lambda state=snap.state: self._show_test(state))
@@ -2116,13 +2125,13 @@ class App:
             self._sync_local_http_labels(lang)
         openvr_bridge = getattr(self, "openvr_bridge", None)
         if openvr_bridge is not None:
-            if s.openvr_driver_enabled:
-                with self._snap_lock:
-                    snap_for_ovr = self._snapshot
-                if snap_for_ovr is not None:
-                    openvr_bridge.publish_snapshot(snap_for_ovr, now_mono=self.monitor.clock_now())
-            else:
-                openvr_bridge.mark_stopped()
+            with self._snap_lock:
+                snap_for_ovr = self._snapshot
+            openvr_bridge.set_enabled(
+                s.openvr_driver_enabled,
+                snap_for_ovr,
+                now_mono=self.monitor.clock_now(),
+            )
         if hasattr(self, "wrist_label"):
             self.wrist_label.config(text=self._wrist_status_text(lang))
         if isinstance(getattr(self, "progress", None), BatteryGauge):
@@ -2147,9 +2156,15 @@ class App:
         self.status_line.config(text=t(lang, status_key))
         self._set_status_tone(tone)
 
+    def _close_openvr_bridge(self) -> None:
+        openvr_bridge = getattr(self, "openvr_bridge", None)
+        if openvr_bridge is not None:
+            openvr_bridge.mark_stopped(permanent=True)
+
     def destroy(self) -> None:
         """保留中のタイマーとワーカースレッドを停止し、ウィンドウを安全に破棄する。"""
         self._stop.set()
+        self._close_openvr_bridge()
         self._commands.put(None)
         close_activate_signal()
         if getattr(self, "_ui_tick_id", None) is not None:
@@ -2195,6 +2210,7 @@ class App:
             self.root.mainloop()
         finally:
             self._stop.set()
+            self._close_openvr_bridge()
             self._commands.put(None)
             close_activate_signal()
             if self._ui_tick_id is not None:

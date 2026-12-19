@@ -28,6 +28,8 @@ Choose either the **Installer edition (recommended)** or the **Portable edition*
 
 **Uninstall** — In Windows Settings → Apps, find **FT Battery Link** and select **Uninstall**. The bundled SteamVR virtual battery driver registration and local state file are also removed automatically. Keep the settings and remembered device address if you still use the portable edition.
 
+Setup checks the OpenVR configuration to locate SteamVR, including installations on other drives. If driver registration or removal fails, open Command Prompt in SteamVR’s `bin\win64` folder and run the command shown in the warning.
+
 > If setup or uninstall detects a running copy, choose **Quit** from its system tray menu, then click **OK** to continue. Closing the window usually leaves the app running.
 
 ### Portable edition

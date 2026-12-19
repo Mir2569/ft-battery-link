@@ -42,6 +42,10 @@ en.RemoveError=Some user data could not be removed.
 ja.RemoveError=一部のユーザーデータを削除できませんでした。
 en.StartupRemoveError=Could not remove the FT Battery Link auto-start entry.
 ja.StartupRemoveError=FT Battery Link の自動起動登録を解除できませんでした。
+en.SteamVRRegisterFailed=Could not register the SteamVR virtual battery driver automatically (vrpathreg.exe was not found or returned an error). After installing SteamVR, you can register it manually with:%nvrpathreg.exe adddriver "%1"
+ja.SteamVRRegisterFailed=SteamVR 仮想バッテリードライバーを自動登録できませんでした（vrpathreg.exe が見つからないか、実行に失敗しました）。SteamVR 導入後、必要に応じて次のコマンドで手動登録してください:%nvrpathreg.exe adddriver "%1"
+en.SteamVRUnregisterFailed=Could not unregister the SteamVR virtual battery driver automatically. Run the following command manually to remove the remaining entry:%nvrpathreg.exe removedriver "%1"
+ja.SteamVRUnregisterFailed=SteamVR 仮想バッテリードライバーの登録を自動解除できませんでした。登録が残っている場合は次のコマンドで手動解除してください:%nvrpathreg.exe removedriver "%1"
 en.OptionOn=On
 ja.OptionOn=オン
 en.OptionOff=Off
@@ -139,10 +143,203 @@ begin
   Result := OptionsPage.Values[3];
 end;
 
+function IsJsonWs(Ch: Char): Boolean;
+begin
+  Result := (Ch = ' ') or (Ch = #9) or (Ch = #13) or (Ch = #10);
+end;
+
+function HexDigitValue(Ch: Char): Integer;
+begin
+  if (Ch >= '0') and (Ch <= '9') then
+    Result := Ord(Ch) - Ord('0')
+  else if (Ch >= 'a') and (Ch <= 'f') then
+    Result := 10 + Ord(Ch) - Ord('a')
+  else if (Ch >= 'A') and (Ch <= 'F') then
+    Result := 10 + Ord(Ch) - Ord('A')
+  else
+    Result := -1;
+end;
+
+function ParseJsonStringAt(const Text: String; var PosIdx: Integer; var Value: String): Boolean;
+var
+  Len, Code, D, K: Integer;
+  Ch: Char;
+begin
+  Result := False;
+  Value := '';
+  Len := Length(Text);
+  if (PosIdx > Len) or (Text[PosIdx] <> '"') then Exit;
+  Inc(PosIdx);
+  while PosIdx <= Len do
+  begin
+    Ch := Text[PosIdx];
+    Inc(PosIdx);
+    if Ch = '"' then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if Ch = '\' then
+    begin
+      if PosIdx > Len then Exit;
+      Ch := Text[PosIdx];
+      Inc(PosIdx);
+      case Ch of
+        '"', '\', '/': Value := Value + Ch;
+        'b': Value := Value + #8;
+        'f': Value := Value + #12;
+        'n': Value := Value + #10;
+        'r': Value := Value + #13;
+        't': Value := Value + #9;
+        'u':
+          begin
+            if PosIdx + 3 > Len then Exit;
+            Code := 0;
+            for K := 0 to 3 do
+            begin
+              D := HexDigitValue(Text[PosIdx + K]);
+              if D < 0 then Exit;
+              Code := (Code * 16) + D;
+            end;
+            if Code <= 0 then Exit;
+            PosIdx := PosIdx + 4;
+            Value := Value + Chr(Code);
+          end;
+      else
+        Exit;
+      end;
+    end
+    else
+      Value := Value + Ch;
+  end;
+end;
+
+function ExtractJsonStringArray(const JsonText, KeyName: String; var Items: TArrayOfString): Boolean;
+var
+  Needle, Elem: String;
+  PosIdx, Len, Count: Integer;
+begin
+  Result := False;
+  SetArrayLength(Items, 0);
+  Needle := '"' + KeyName + '"';
+  PosIdx := Pos(Needle, JsonText);
+  if PosIdx = 0 then Exit;
+  PosIdx := PosIdx + Length(Needle);
+  Len := Length(JsonText);
+  while (PosIdx <= Len) and IsJsonWs(JsonText[PosIdx]) do Inc(PosIdx);
+  if (PosIdx > Len) or (JsonText[PosIdx] <> ':') then Exit;
+  Inc(PosIdx);
+  while (PosIdx <= Len) and IsJsonWs(JsonText[PosIdx]) do Inc(PosIdx);
+  if (PosIdx > Len) or (JsonText[PosIdx] <> '[') then Exit;
+  Inc(PosIdx);
+  Count := 0;
+  while PosIdx <= Len do
+  begin
+    while (PosIdx <= Len) and IsJsonWs(JsonText[PosIdx]) do Inc(PosIdx);
+    if PosIdx > Len then Exit;
+    if JsonText[PosIdx] = ']' then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if not ParseJsonStringAt(JsonText, PosIdx, Elem) then Exit;
+    SetArrayLength(Items, Count + 1);
+    Items[Count] := Elem;
+    Inc(Count);
+    while (PosIdx <= Len) and IsJsonWs(JsonText[PosIdx]) do Inc(PosIdx);
+    if (PosIdx <= Len) and (JsonText[PosIdx] = ',') then
+      Inc(PosIdx)
+    else if (PosIdx <= Len) and (JsonText[PosIdx] = ']') then
+    begin
+      Result := True;
+      Exit;
+    end
+    else
+      Exit;
+  end;
+end;
+
+function ReadOpenVRPathsText(var JsonText: String): Boolean;
+var
+  VrPathsFile: String;
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  JsonText := '';
+  VrPathsFile := ExpandConstant('{localappdata}\openvr\openvrpaths.vrpath');
+  if not FileExists(VrPathsFile) then Exit;
+  if not LoadStringsFromFile(VrPathsFile, Lines) then Exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    JsonText := JsonText + Lines[I] + #10;
+  if (Length(JsonText) > 0) and (Ord(JsonText[1]) = $FEFF) then
+    Delete(JsonText, 1, 1);
+  Result := True;
+end;
+
+function NormalizeWinPath(PathStr: String): String;
+begin
+  Result := Trim(PathStr);
+  StringChangeEx(Result, '/', '\', True);
+  Result := RemoveBackslashUnlessRoot(Result);
+end;
+
+function DriverRegisteredInVrPaths(DriverDir: String): Boolean;
+var
+  VrPathsFile, JsonText, NormTarget, NormEntry: String;
+  Drivers: TArrayOfString;
+  I: Integer;
+begin
+  Result := False;
+  VrPathsFile := ExpandConstant('{localappdata}\openvr\openvrpaths.vrpath');
+  if not FileExists(VrPathsFile) then Exit;
+  if not ReadOpenVRPathsText(JsonText) then
+  begin
+    { ファイルが存在するのに読めない場合は安全側（登録残存の可能性あり）として扱う }
+    Result := True;
+    Exit;
+  end;
+  if not ExtractJsonStringArray(JsonText, 'external_drivers', Drivers) then
+  begin
+    Result := Pos('ftbatterylink', Lowercase(JsonText)) > 0;
+    Exit;
+  end;
+  NormTarget := NormalizeWinPath(DriverDir);
+  for I := 0 to GetArrayLength(Drivers) - 1 do
+  begin
+    NormEntry := NormalizeWinPath(Drivers[I]);
+    { 別の場所に登録されたポータブル版は対象外 }
+    if CompareText(NormEntry, NormTarget) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
 function FindVRPathReg: String;
 var
-  Cand1, Cand2: String;
+  JsonText, RuntimeDir, Cand, Cand1, Cand2: String;
+  Runtimes: TArrayOfString;
+  I: Integer;
 begin
+  if ReadOpenVRPathsText(JsonText) and ExtractJsonStringArray(JsonText, 'runtime', Runtimes) then
+  begin
+    for I := 0 to GetArrayLength(Runtimes) - 1 do
+    begin
+      RuntimeDir := NormalizeWinPath(Runtimes[I]);
+      { ローカルドライブの絶対パスだけを実行候補にする }
+      if (Length(RuntimeDir) >= 3) and (RuntimeDir[2] = ':') and (RuntimeDir[3] = '\') then
+      begin
+        Cand := AddBackslash(RuntimeDir) + 'bin\win64\vrpathreg.exe';
+        if FileExists(Cand) then
+        begin
+          Result := Cand;
+          Exit;
+        end;
+      end;
+    end;
+  end;
   Cand1 := ExpandConstant('{pf32}\Steam\steamapps\common\SteamVR\bin\win64\vrpathreg.exe');
   if FileExists(Cand1) then
   begin
@@ -158,14 +355,18 @@ begin
   Result := '';
 end;
 
-procedure RunVRPathReg(Action, DriverDir: String);
+function RunVRPathReg(Action, DriverDir: String): Boolean;
 var
   Exe: String;
   ResultCode: Integer;
 begin
+  Result := False;
   Exe := FindVRPathReg;
-  if (Exe = '') or not DirExists(DriverDir) then Exit;
-  Exec(Exe, Action + ' "' + DriverDir + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if Exe = '' then Exit;
+  if (CompareText(Action, 'adddriver') = 0) and not DirExists(DriverDir) then Exit;
+  if not Exec(Exe, Action + ' "' + DriverDir + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Exit;
+  Result := ResultCode = 0;
 end;
 
 function AddMenu: Boolean;
@@ -226,6 +427,20 @@ begin
     NewLine + Space + OptionLine('SteamVRDriver', RegisterSteamVRDriver);
 end;
 
+procedure NotifyInstallDriverWarning(Msg: String);
+begin
+  Log('FTBatteryLink: ' + Msg);
+  if not WizardSilent then
+    SuppressibleMsgBox(Msg, mbInformation, MB_OK, IDOK);
+end;
+
+procedure NotifyUninstallDriverWarning(Msg: String);
+begin
+  Log('FTBatteryLink: ' + Msg);
+  if not UninstallSilent then
+    SuppressibleMsgBox(Msg, mbInformation, MB_OK, IDOK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   DriverDir: String;
@@ -235,9 +450,15 @@ begin
   if FileExists(DriverDir + '\driver.vrdrivermanifest') then
   begin
     if RegisterSteamVRDriver then
-      RunVRPathReg('adddriver', DriverDir)
-    else
-      RunVRPathReg('removedriver', DriverDir);
+    begin
+      if not RunVRPathReg('adddriver', DriverDir) then
+        NotifyInstallDriverWarning(FmtMessage(CustomMessage('SteamVRRegisterFailed'), [DriverDir]));
+    end
+    else if DriverRegisteredInVrPaths(DriverDir) then
+    begin
+      if not RunVRPathReg('removedriver', DriverDir) or DriverRegisteredInVrPaths(DriverDir) then
+        NotifyInstallDriverWarning(FmtMessage(CustomMessage('SteamVRUnregisterFailed'), [DriverDir]));
+    end;
   end;
 end;
 
@@ -259,7 +480,11 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     DriverDir := ExpandConstant('{app}\driver\ftbatterylink');
-    RunVRPathReg('removedriver', DriverDir);
+    if DriverRegisteredInVrPaths(DriverDir) then
+    begin
+      if not RunVRPathReg('removedriver', DriverDir) or DriverRegisteredInVrPaths(DriverDir) then
+        NotifyUninstallDriverWarning(FmtMessage(CustomMessage('SteamVRUnregisterFailed'), [DriverDir]));
+    end;
     LocalStateFile := ExpandConstant('{localappdata}\FTBatteryLink\openvr_battery_state.json');
     if FileExists(LocalStateFile) then
       DeleteFile(LocalStateFile);

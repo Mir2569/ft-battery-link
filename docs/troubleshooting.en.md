@@ -15,7 +15,7 @@
 - "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
 - No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
 - If the firmware version shows `-`, the device version is unavailable. Battery readings can still appear. If a link fails to open, check your default browser.
-- Shows "Wrist display: SteamVR driver not registered" → install with the setup option **Register SteamVR virtual battery driver** enabled on a PC with SteamVR installed, or run `vrpathreg.exe adddriver "<extracted folder>\driver\ftbatterylink"` for the portable edition
+- Shows "Wrist display: SteamVR driver not registered" → install with the setup option **Register SteamVR virtual battery driver** enabled on a PC with SteamVR installed. If you installed SteamVR afterwards or use the portable edition, run `vrpathreg.exe adddriver "<install or extracted folder>\driver\ftbatterylink"` using SteamVR's `vrpathreg.exe`
 - FT does not appear in XSOverlay's wrist battery list → (1) confirm FT Battery Link shows **Connected** with a valid reading (when unset, expired, or closed, FT disconnects so stale values are never shown), (2) confirm **SteamVR virtual battery link** is enabled on the Settings tab, and (3) restart SteamVR and XSOverlay once after driver registration and check SteamVR Settings → Startup / Shutdown → Manage Add-ons to ensure `ftbatterylink` is enabled
 - "Local HTTP: port conflict" → another process is using `127.0.0.1:42137`. Stop that process and click Save settings again (normal battery polling, notifications, and SteamVR wrist link continue)
 

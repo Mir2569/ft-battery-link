@@ -81,6 +81,7 @@ class OpenVRBatteryBridge:
         path: Path | None = None,
         *,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
+        enabled: bool = True,
         wall_clock_ms: Callable[[], int] | None = None,
         mono_clock: Callable[[], float] | None = None,
     ) -> None:
@@ -88,6 +89,8 @@ class OpenVRBatteryBridge:
             raise ValueError("ttl_seconds は正の整数を指定してください")
         self._path = path or default_state_file_path()
         self._ttl_seconds = int(ttl_seconds)
+        self._enabled = bool(enabled)
+        self._closed = False
         self._wall_clock_ms = wall_clock_ms or (lambda: int(time.time() * 1000))
         self._mono_clock = mono_clock or time.monotonic
         self._lock = threading.Lock()
@@ -96,21 +99,19 @@ class OpenVRBatteryBridge:
     def path(self) -> Path:
         return self._path
 
-    def publish_snapshot(
+    def _build_snapshot_payload(
         self,
         snapshot: BatterySnapshot,
         *,
         now_mono: float | None = None,
     ) -> dict:
-        """既存エンジンの BatterySnapshot を状態ファイルへ書き出す（追加通信なし）。"""
         now_ms = int(self._wall_clock_ms())
         mono = self._mono_clock() if now_mono is None else float(now_mono)
         soc = validate_soc(snapshot.soc)
 
-        if snapshot.state == STATE_OK and soc is not None:
-            status = BRIDGE_STATUS_OK
-            updated_ms = now_ms
-        elif snapshot.state == STATE_FAILED and soc is not None:
+        if snapshot.state in (STATE_OK, STATE_FAILED) and soc is not None:
+            # 取得周期内のキャッシュ再送 (STATE_OK) および一時失敗中の保持 (STATE_FAILED) の両方で、
+            # 実際の最終取得成功時刻 (last_success) を基準にして 75 秒の失効期限が延びないようにする。
             status = BRIDGE_STATUS_OK
             elapsed_ms = 0
             if snapshot.last_success is not None:
@@ -125,35 +126,86 @@ class OpenVRBatteryBridge:
             soc = None
             updated_ms = now_ms
 
-        payload = {
+        return {
             "schema_version": SCHEMA_VERSION,
             "status": status,
             "soc": soc,
             "updated_at_epoch_ms": updated_ms,
             "ttl_seconds": self._ttl_seconds,
         }
-        with self._lock:
-            try:
-                _atomic_write_json(self._path, payload)
-            except OSError:
-                pass
-        return payload
 
-    def mark_stopped(self) -> dict:
-        """アプリ終了時・機能無効化時に停止状態を書き出す。"""
-        payload = {
+    def _stopped_payload(self) -> dict:
+        return {
             "schema_version": SCHEMA_VERSION,
             "status": BRIDGE_STATUS_STOPPED,
             "soc": None,
             "updated_at_epoch_ms": int(self._wall_clock_ms()),
             "ttl_seconds": self._ttl_seconds,
         }
+
+    def publish_snapshot(
+        self,
+        snapshot: BatterySnapshot,
+        *,
+        now_mono: float | None = None,
+    ) -> dict:
+        """既存エンジンの BatterySnapshot を状態ファイルへ書き出す（追加通信なし）。
+
+        無効化中または終了済みの場合は、遅延到着した取得結果を破棄して停止状態を保護する。
+        """
         with self._lock:
+            if self._closed or not self._enabled:
+                return self._stopped_payload()
+            payload = self._build_snapshot_payload(snapshot, now_mono=now_mono)
             try:
                 _atomic_write_json(self._path, payload)
             except OSError:
                 pass
-        return payload
+            return payload
+
+    def set_enabled(
+        self,
+        enabled: bool,
+        snapshot: BatterySnapshot | None = None,
+        *,
+        now_mono: float | None = None,
+        write_stopped: bool = True,
+    ) -> dict | None:
+        """公開可否と状態ファイル書き込みを同一ロック内で直列化して切り替える。"""
+        with self._lock:
+            if self._closed:
+                return None
+            self._enabled = bool(enabled)
+            if not self._enabled:
+                if not write_stopped:
+                    return None
+                payload = self._stopped_payload()
+                try:
+                    _atomic_write_json(self._path, payload)
+                except OSError:
+                    pass
+                return payload
+            if snapshot is None:
+                return None
+            payload = self._build_snapshot_payload(snapshot, now_mono=now_mono)
+            try:
+                _atomic_write_json(self._path, payload)
+            except OSError:
+                pass
+            return payload
+
+    def mark_stopped(self, *, permanent: bool = False) -> dict:
+        """アプリ終了時・機能無効化時に停止状態を書き出し、以降の遅延公開を抑止する。"""
+        with self._lock:
+            self._enabled = False
+            if permanent:
+                self._closed = True
+            payload = self._stopped_payload()
+            try:
+                _atomic_write_json(self._path, payload)
+            except OSError:
+                pass
+            return payload
 
 
 def find_bundled_driver_dir() -> Path | None:
@@ -177,18 +229,27 @@ def openvrpaths_file() -> Path:
     return Path(base) / "openvr" / "openvrpaths.vrpath"
 
 
+def _load_json_object(path: Path) -> dict | None:
+    """JSON ファイルを読み取り、最上位がオブジェクト (dict) の場合のみ返す。"""
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def find_vrpathreg() -> Path | None:
     """SteamVR 公式の vrpathreg.exe を探す。"""
     candidates: list[Path] = []
-    vrpaths = openvrpaths_file()
-    if vrpaths.is_file():
-        try:
-            data = json.loads(vrpaths.read_text(encoding="utf-8-sig"))
-            for runtime_dir in data.get("runtime") or []:
+    data = _load_json_object(openvrpaths_file())
+    if data is not None:
+        runtimes = data.get("runtime")
+        if isinstance(runtimes, list):
+            for runtime_dir in runtimes:
                 if isinstance(runtime_dir, str) and runtime_dir:
                     candidates.append(Path(runtime_dir) / "bin" / "win64" / "vrpathreg.exe")
-        except (OSError, ValueError):
-            pass
     candidates.extend(
         [
             Path(r"C:\Program Files (x86)\Steam\steamapps\common\SteamVR\bin\win64\vrpathreg.exe"),
@@ -203,12 +264,8 @@ def find_vrpathreg() -> Path | None:
 
 def is_driver_registered(driver_name: str = DRIVER_NAME) -> bool:
     """openvrpaths.vrpath に指定ドライバーが登録されているかを確認する。"""
-    vrpaths = openvrpaths_file()
-    if not vrpaths.is_file():
-        return False
-    try:
-        data = json.loads(vrpaths.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
+    data = _load_json_object(openvrpaths_file())
+    if data is None:
         return False
     drivers = data.get("external_drivers") or []
     if not isinstance(drivers, list):
@@ -262,16 +319,14 @@ def unregister_driver(driver_dir: Path, vrpathreg: Path | None = None) -> tuple[
 
 def find_steamvr_settings() -> Path | None:
     """steamvr.vrsettings のパスを探す。"""
-    vrpaths = openvrpaths_file()
     candidates: list[Path] = []
-    if vrpaths.is_file():
-        try:
-            data = json.loads(vrpaths.read_text(encoding="utf-8-sig"))
-            for cfg_dir in data.get("config") or []:
+    data = _load_json_object(openvrpaths_file())
+    if data is not None:
+        configs = data.get("config")
+        if isinstance(configs, list):
+            for cfg_dir in configs:
                 if isinstance(cfg_dir, str) and cfg_dir:
                     candidates.append(Path(cfg_dir) / "steamvr.vrsettings")
-        except (OSError, ValueError):
-            pass
     candidates.extend(
         [
             Path(r"C:\Program Files (x86)\Steam\config\steamvr.vrsettings"),

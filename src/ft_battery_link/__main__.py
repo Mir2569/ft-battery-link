@@ -60,7 +60,16 @@ def _run() -> int:
 
     ws = XSOverlayClient(settings.xsoverlay_ws_url)
     local_http = LocalBatteryServer()
-    openvr_bridge = None if preview else OpenVRBatteryBridge(ttl_seconds=settings.expire_seconds)
+    openvr_bridge = (
+        None
+        if preview
+        else OpenVRBatteryBridge(
+            ttl_seconds=settings.expire_seconds,
+            enabled=settings.openvr_driver_enabled,
+        )
+    )
+    if openvr_bridge is not None and not settings.openvr_driver_enabled:
+        openvr_bridge.mark_stopped()
     detect_fn = None
     if settings.use_baballonia_detection:
         path = Path(settings.baballonia_settings_path) if settings.baballonia_settings_path else default_settings_path()
@@ -107,7 +116,7 @@ def _run() -> int:
         app.run()
     finally:
         if openvr_bridge is not None:
-            openvr_bridge.mark_stopped()
+            openvr_bridge.mark_stopped(permanent=True)
         local_http.stop()
         ws.stop()
     return 0
