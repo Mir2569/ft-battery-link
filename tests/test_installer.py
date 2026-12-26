@@ -125,6 +125,8 @@ def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch):
 
 
 def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
+    import ast
+
     run_text = (ROOT / "run.py").read_text(encoding="utf-8")
     spec_text = (ROOT / "ft-battery-link.spec").read_text(encoding="utf-8")
     iss_text = (ROOT / "scripts/setup.iss").read_text(encoding="utf-8-sig")
@@ -132,10 +134,92 @@ def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
     assert "sys.dont_write_bytecode = True" in run_text
     assert "('B', None, 'OPTION')" in spec_text
     assert "ft_battery_link/data" not in spec_text
-    assert "excludes=['pystray']" in spec_text
+
+    tree = ast.parse(spec_text)
+    excludes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Analysis":
+            for kw in node.keywords:
+                if kw.arg == "excludes" and isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
+                    excludes.update(
+                        elt.value for elt in kw.value.elts
+                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                    )
+    assert {"pystray", "PIL.ImageMath", "PIL._imagingmath"} <= excludes
+
     assert "[UninstallDelete]" in iss_text
     assert r"{app}\lib\pystray\__pycache__" in iss_text
     assert r"{app}\lib\pystray\_util\__pycache__" in iss_text
+
+
+def test_icons_render_without_pillow_imagemath(monkeypatch, tmp_path):
+    from ft_battery_link import icons
+
+    monkeypatch.setitem(sys.modules, "PIL.ImageMath", None)
+    monkeypatch.setitem(sys.modules, "PIL._imagingmath", None)
+    app_img = icons.render_app_icon(64)
+    tray_img = icons.render_tray_icon(50, 64)
+    assert app_img.size == (64, 64)
+    assert tray_img.size == (64, 64)
+    ico_path, png_path = icons.save_icon_assets(tmp_path, ico_sizes=(64, 32))
+    assert ico_path.exists() and ico_path.stat().st_size > 0
+    assert png_path.exists() and png_path.stat().st_size > 0
+
+
+def test_verify_exe_archive_checks_carchive_and_embedded_pyz(monkeypatch, tmp_path):
+    spec = importlib.util.spec_from_file_location("build", ROOT / "scripts/build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    exe_path = tmp_path / "ft-battery-link.exe"
+    exe_path.write_bytes(b"stub")
+
+    def install_reader(carchive_toc, pyz_toc):
+        class _FakePyz:
+            toc = pyz_toc
+
+        class _FakeReader:
+            def __init__(self, filename):
+                assert filename == str(exe_path)
+                self.toc = carchive_toc
+
+            def open_embedded_archive(self, name):
+                assert name == "PYZ.pyz"
+                return _FakePyz()
+
+        monkeypatch.setattr("PyInstaller.archive.readers.CArchiveReader", _FakeReader)
+
+    base_carchive = {
+        r"PIL\_imaging.cp312-win_amd64.pyd": (0, 0, 0, 0, "b"),
+        "PYZ.pyz": (0, 0, 0, 0, "z"),
+    }
+    base_pyz = {"PIL.Image": (0, 0, 0), "ft_battery_link.icons": (0, 0, 0)}
+
+    # 1. 正常系: コア要素があり ImageMath 系が含まれない
+    install_reader(base_carchive, base_pyz)
+    build.verify_exe_archive(exe_path)
+
+    # 2. 異常系: Pillow コア要素が欠落していれば空振りさせず失敗する
+    install_reader({"PYZ.pyz": (0, 0, 0, 0, "z")}, base_pyz)
+    with pytest.raises(RuntimeError, match="expected Pillow core entries"):
+        build.verify_exe_archive(exe_path)
+
+    install_reader(base_carchive, {"ft_battery_link.icons": (0, 0, 0)})
+    with pytest.raises(RuntimeError, match="expected Pillow core entries"):
+        build.verify_exe_archive(exe_path)
+
+    # 3. 異常系: CArchive に _imagingmath*.pyd が混入していれば失敗する
+    install_reader(
+        {**base_carchive, r"PIL\_imagingmath.cp312-win_amd64.pyd": (0, 0, 0, 0, "b")},
+        base_pyz,
+    )
+    with pytest.raises(RuntimeError, match="Forbidden Pillow ImageMath"):
+        build.verify_exe_archive(exe_path)
+
+    # 4. 異常系: 埋め込み PYZ に PIL.ImageMath / PIL._imagingmath が混入していれば失敗する
+    for mod in ("PIL.ImageMath", "PIL._imagingmath"):
+        install_reader(base_carchive, {**base_pyz, mod: (0, 0, 0)})
+        with pytest.raises(RuntimeError, match="Forbidden Pillow ImageMath"):
+            build.verify_exe_archive(exe_path)
 
 
 def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
