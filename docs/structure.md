@@ -4,17 +4,36 @@
 
 ## プロジェクト構成
 
-- `src/ft_battery_link/__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジ の接続）
+画面表示・手首表示・通知には同じ残量データを使います。手首表示と低残量通知は、XSOverlay に届くまでの経路が異なります。
+
+```mermaid
+flowchart TD
+    A["手動設定"] --> D["接続先を選択"]
+    B["Baballonia 設定"] --> D
+    C["検証済みIP"] --> D
+    D --> E["NareFace から取得"] --> F["残量・FW版・設定名を検証"]
+    F --> G["画面とトレイ"]
+    F --> H["ローカル状態ファイル"] --> I["同梱 OpenVR ドライバー"] --> J["SteamVR"] --> K["XSOverlay 手首の電池一覧"]
+    F --> L["残量の閾値判定"] --> M["公式 WebSocket"] --> N["XSOverlay 低残量通知"]
+```
+
+| 構成要素 | 役割 | 主な実装ファイル |
+|---|---|---|
+| 接続先 | 手動指定を優先。空欄なら Baballonia の `LastOpenedFaceCamera` を調べ、検出できないときは最後に検証したIPを使います。 | [config.py](../src/ft_battery_link/config.py), [discovery.py](../src/ft_battery_link/discovery.py), [state.py](../src/ft_battery_link/state.py), [engine.py](../src/ft_battery_link/engine.py) |
+| 機器からの取得 | LAN 内の機器から `GET /` の本文先頭256バイトだけを読み、リダイレクトを追跡しません。残量・FW版・設定名を個別に検証します。 | [fetch.py](../src/ft_battery_link/fetch.py), [soc.py](../src/ft_battery_link/soc.py) |
+| 取得と失効 | 既定で30秒ごとに取得し、最後の成功から75秒を超えた値は失効します。接続先の変更時には旧残量を無効化します。 | [engine.py](../src/ft_battery_link/engine.py), [gui.py](../src/ft_battery_link/gui.py) |
+| 画面とトレイ | 画面に残量とFW版を、トレイに残量を表示します。FW版が不明でも残量は表示します。 | [gui.py](../src/ft_battery_link/gui.py), [icons.py](../src/ft_battery_link/icons.py) |
+| 手首の電池一覧 | `openvr_battery_state.json` を追加の機器通信なしで更新します。同梱ドライバーが残量を SteamVR に渡します。 | [openvr_bridge.py](../src/ft_battery_link/openvr_bridge.py), [driver_ftbatterylink.cpp](../poc/openvr_driver/src/driver_ftbatterylink.cpp) |
+| 低残量通知 | 既定で20%、10%、5%の各段階で1回ずつ `SendNotification` を送り、25%以上で再び通知できるようにします。 | [notify.py](../src/ft_battery_link/notify.py), [gui.py](../src/ft_battery_link/gui.py), [xsoverlay.py](../src/ft_battery_link/xsoverlay.py) |
+
+### 起動・設定と補助機能
+
+- `src/ft_battery_link/__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジの接続）
 - `src/ft_battery_link/config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
-- `discovery.py`: Baballonia の `LocalSettings.json`（`LastOpenedFaceCamera`）からホストのみ抽出
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
 - `state.py`: 検証済み最終IPのローカルのみ記憶（`state.json`。外部送信しない）
-- `fetch.py`: LAN内機器の `GET /` 先頭256バイトのみ。リダイレクト・ループバック・別機器を拒否
-- `soc.py`: `window.__SOC` / `__VER` / `__MDNS` の独立抽出と検証（単一の真実装）
 - `version.py`: 版番号の解析・比較用ユーティリティ。GUIでの最新版判定には使用しません
-- `engine.py`: サンプリング（30秒取得・75秒失効）と接続先選択（手動優先・検証済みIPフォールバック）
-- `notify.py`: 閾値状態機械、FW更新後の設定名変更/空名の1回通知
-- `xsoverlay.py`: XSOverlay 公式 WebSocket（通知送信のみ。手首電池一覧への残量提供は同梱 OpenVR ドライバーが担当）
+- `notify.py`: FW更新後の設定名変更/空名の1回通知
 - `openvr_bridge.py`: 同梱 SteamVR（OpenVR）仮想バッテリードライバー向けのアトミック JSON 状態出力（`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`、機器への追加通信なし）および `vrpathreg.exe` 登録補助
 - `gui.py`: 日英GUI（システム連動/ダーク/ライトテーマ・カスタム残量ゲージ・タブ切替）・トレイ常駐（任意）・本体設定画面、公式Discord、更新ガイドを開くボタン
 - `icons.py`: オリジナルアイコン生成（汎用「顔＋バッテリー」のウィンドウ/EXE用ICO・PNG、残量連動トレイアイコン）
