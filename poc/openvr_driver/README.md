@@ -2,7 +2,7 @@
 
 同梱 SteamVR（OpenVR）仮想バッテリードライバー（`ftbatterylink`）の C++17 ソース、パッケージ定義、独自アイコン・不可視レンダーモデル生成スクリプト、および単体検証用 PoC ブリッジを格納しています。
 
-- 本番アプリ側の状態出力・`vrpathreg.exe` 補助は [`src/ft_battery_link/openvr_bridge.py`](../../src/ft_battery_link/openvr_bridge.py) に統合されています。
+- 本番アプリ側の状態出力・登録状態確認は [`src/ft_battery_link/openvr_bridge.py`](../../src/ft_battery_link/openvr_bridge.py) に統合されています。
 - 配布用ビルド（[`scripts/build.py`](../../scripts/build.py)）では、`--openvr-include`（または環境変数 `OPENVR_INCLUDE_DIR`）を指定すると本ディレクトリのソースと定義から `driver/ftbatterylink` パッケージと `licenses/openvr/LICENSE` を生成して同梱します。
 
 ## 構成
