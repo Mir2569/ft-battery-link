@@ -34,21 +34,22 @@ def test_host_switch_and_forced_read():
 
 
 @pytest.mark.parametrize("bad", ["8.8.8.8", "10.0.0.1@host", "127.0.0.1", 42])
-def test_state_and_open_guard(bad, monkeypatch, tmp_path):
+def test_state_and_open_guard(bad, monkeypatch, tmp_path, make_app):
     path = tmp_path / "state.json"
     state.save_verified_ip("10.0.0.1", path)
     assert state.load_verified_ip(path) == "10.0.0.1"
     path.write_text(json.dumps({"verified_ip": bad}), encoding="utf-8")
     assert state.load_verified_ip(path) is None
-    app = MagicMock(_target_pending=False)
-    app._snapshot.verified_ip = bad
+    app = make_app(stop_poller=True)
+    app._target_pending = False
+    app._snapshot = BatterySnapshot(soc=50, version="1.0.5", last_success=1.0, state="ok", verified_ip=bad)
     launch = Mock()
     monkeypatch.setattr(gui.webbrowser, "open", launch)
-    gui.App.open_settings(app)
+    app.open_settings()
     launch.assert_not_called()
 
 
-def test_inputs(tmp_path, monkeypatch):
+def test_config_and_fetch_input_validation(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text('{"thresholds":true,"device_port":true,"xsoverlay_ws_url":"ws://remote"}',
                     encoding="utf-8")
@@ -59,6 +60,10 @@ def test_inputs(tmp_path, monkeypatch):
         fetch_prefix("camera", True)
     with pytest.raises(ValueError):
         XSOverlayClient("ws://remote")
+
+
+def test_mdns_and_discovery_input_validation(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
     assert mdns_full_name("cam.local.") == "cam.local"
     assert not mdns_full_name("bad..name")
     for bad in ("Z:/test", "http://@cam/", "cam..local", "cam:²"):
@@ -89,33 +94,33 @@ def test_retry_and_confirm():
     assert low.on_sample(9) is None
 
 
-def test_gui_save(monkeypatch):
-    app = MagicMock(settings=config.Settings(device_port=8000), _commands=queue.Queue())
-    app.ws.connected = False
-    app.host_var.get.return_value = "camera.local"
-    app.auto_start_var.get.return_value = False
+def test_gui_save(monkeypatch, make_app):
+    app = make_app(config.Settings(device_port=8000), stop_poller=True)
+    app.host_var.set("camera.local")
+    app.auto_start_var.set(False)
     monkeypatch.setattr(auto_start, "disable", lambda: False)
     for bad in ("", "x", "100", "2,,5", "-1"):
-        app.threshold_var.get.return_value = bad
-        gui.App.save(app)
+        app.threshold_var.set(bad)
+        app.save()
         assert not config.settings_path().exists()
-    app.threshold_var.get.return_value = "15,5"
-    gui.App.save(app)
+    app.threshold_var.set("15,5")
+    app.save()
     app._commands.get_nowait()()
     assert app.monitor.notifier is app.notifier and app.notifier.paused
     assert config.load_settings().device_port == 8000
     app.monitor.set_target.assert_called_once_with("camera.local")
-    app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
+    assert app.status_line.cget("text") == gui.t("ja", "startup_error")
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows")
-def test_tray(monkeypatch):
-    app = gui.App.__new__(gui.App)
-    app.root = Mock()
-    app.settings = config.Settings()
-    app._want_show = threading.Event()
-    app._want_quit = threading.Event()
-    app._tray_ready = threading.Event()
+def test_tray(monkeypatch, make_app):
+    app = make_app(stop_poller=True)
+    withdraw_spy = Mock()
+    deiconify_spy = Mock()
+    quit_spy = Mock()
+    monkeypatch.setattr(app.root, "withdraw", withdraw_spy)
+    monkeypatch.setattr(app.root, "deiconify", deiconify_spy)
+    monkeypatch.setattr(app.root, "quit", quit_spy)
     icon = Mock()
     monkeypatch.setattr(gui.pystray, "Icon", icon)
     tray = app._make_tray()
@@ -128,14 +133,14 @@ def test_tray(monkeypatch):
     assert img100.getpixel((32, 14))[1] < 60
     assert img100.getpixel((30, 43)) != img_none.getpixel((30, 43))
     app._hide_to_tray()
-    app.root.withdraw.assert_called_once()
+    withdraw_spy.assert_called_once()
     for item in icon.call_args.args[3].items:
         item(tray)
     assert app._want_show.is_set() and app._want_quit.is_set()
     app._ui_events = queue.Queue()
     app._ui_tick()
-    app.root.deiconify.assert_called_once()
-    app.root.quit.assert_called_once()
+    deiconify_spy.assert_called_once()
+    quit_spy.assert_called_once()
 
 
 def test_preview(monkeypatch):
@@ -250,25 +255,9 @@ def test_main_entrypoint_branches_and_cleanup(monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def language_app():
-    app = gui.App.__new__(gui.App)
-    app.settings = config.Settings(language="ja")
-    for attr in (
-        "root", "battery_label", "wrist_label", "thresholds_label", "device_host_label",
-        "auto_start_cb", "conn_btn", "notify_btn", "discord_btn", "guide_btn", "save_btn",
-        "lang_button", "settings_button", "diag_header_label", "conn_label", "fw_current",
-        "fw_hint", "updated_label", "mdns_name_label", "mdns_resolve_label", "ip_match_label",
-        "verified_ip_label", "diag_line_label", "ws_label",
-    ):
-        setattr(app, attr, MagicMock())
-    app.progress = {}
-    app.ws = MagicMock(connected=False)
-    app._ui_events = queue.Queue()
-    app._want_show = threading.Event()
-    app._want_quit = threading.Event()
-    app._snap_lock = threading.Lock()
+def language_app(make_app):
+    app = make_app(config.Settings(language="ja"), stop_poller=True)
     app._target_pending = False
-    app._tray = None
     app._last_display = 0.0
     app._snapshot = BatterySnapshot(
         soc=88, version="1.0.4c", last_success=10.0, state=STATE_FAILED
@@ -281,33 +270,32 @@ def test_gui_retained_soc_preserved_on_language_toggle(language_app):
     app.toggle_language()
     app._ui_tick()
     assert app.progress["value"] == 88
-    text = app.battery_label.config.call_args.kwargs["text"]
-    assert "88%" in text and "1.0.4c" in text
+    assert app.battery_label.cget("text") == "88%"
+    assert "1.0.4c" in app.fw_current.cget("text")
+    assert app._soc_sub_label.cget("text") == gui.t("en", "battery_retained")
 
 
 @pytest.mark.parametrize("error", [None, OSError(), gui.webbrowser.Error()])
 def test_fw_link_failure(language_app, monkeypatch, error):
     app = language_app
-    app.status_line = MagicMock()
     monkeypatch.setattr(gui.webbrowser, "open", Mock(return_value=False, side_effect=error))
     app._open_fw_link(gui.FW_GUIDE_URL)
-    app.status_line.config.assert_called_with(text=gui.t("ja", "fw_link_error"))
+    assert app.status_line.cget("text") == gui.t("ja", "fw_link_error")
     app.toggle_language()
-    app.status_line.config.assert_called_with(text=gui.t("en", "fw_link_error"))
+    assert app.status_line.cget("text") == gui.t("en", "fw_link_error")
 
 
-def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch):
-    app = MagicMock(settings=config.Settings(), _commands=queue.Queue())
-    app.ws.connected = False
-    app.threshold_var.get.return_value = "20,10,5"
-    app.host_var.get.return_value = ""
-    app.auto_start_var.get.return_value = True
+def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch, make_app):
+    app = make_app(stop_poller=True)
+    app.threshold_var.set("20,10,5")
+    app.host_var.set("")
+    app.auto_start_var.set(True)
     monkeypatch.setattr(auto_start, "enable", lambda: False)
-    gui.App.save(app)
+    app.save()
     assert app.settings.auto_start is False
-    app.auto_start_var.set.assert_called_with(False)
+    assert app.auto_start_var.get() is False
     assert config.load_settings().auto_start is False
-    app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
+    assert app.status_line.cget("text") == gui.t("ja", "startup_error")
 
 
 def test_auto_start_minimized_cli_and_registration(monkeypatch):
@@ -332,21 +320,20 @@ def test_auto_start_minimized_cli_and_registration(monkeypatch):
         assert app_mock.call_args.kwargs["start_minimized"] is expected_minimized
 
 
-def test_gui_save_auto_start_minimized_and_rollback(monkeypatch):
+def test_gui_save_auto_start_minimized_and_rollback(monkeypatch, make_app):
     calls = []
 
     def fake_enable(*, minimized=False):
         calls.append(minimized)
         return True
 
-    app = MagicMock(settings=config.Settings(), _commands=queue.Queue())
-    app.ws.connected = False
-    app.threshold_var.get.return_value = "20,10,5"
-    app.host_var.get.return_value = ""
-    app.auto_start_var.get.return_value = True
-    app.auto_start_minimized_var.get.return_value = True
+    app = make_app(stop_poller=True)
+    app.threshold_var.set("20,10,5")
+    app.host_var.set("")
+    app.auto_start_var.set(True)
+    app.auto_start_minimized_var.set(True)
     monkeypatch.setattr(auto_start, "enable", fake_enable)
-    gui.App.save(app)
+    app.save()
     assert calls == [True]
     assert app.settings.auto_start is True
     assert app.settings.auto_start_minimized is True
@@ -355,45 +342,38 @@ def test_gui_save_auto_start_minimized_and_rollback(monkeypatch):
 
     monkeypatch.setattr(auto_start, "enable", lambda *, minimized=False: False)
     app.settings = config.Settings()
-    gui.App.save(app)
+    app.save()
     assert app.settings.auto_start is False
-    app.auto_start_var.set.assert_called_with(False)
-    app.status_line.config.assert_called_with(text=gui.t("ja", "startup_error"))
+    assert app.auto_start_var.get() is False
+    assert app.status_line.cget("text") == gui.t("ja", "startup_error")
 
     # 既に自動起動が有効な状態で --minimized 有効化に失敗した場合、auto_start は維持して minimized のみ戻す
     app.settings = config.Settings(auto_start=True, auto_start_minimized=False)
-    app.auto_start_var.get.return_value = True
-    app.auto_start_minimized_var.get.return_value = True
+    app.auto_start_var.set(True)
+    app.auto_start_minimized_var.set(True)
     monkeypatch.setattr(sys, "frozen", False, raising=False)
-    gui.App.save(app)
+    app.save()
     assert app.settings.auto_start is True
     assert app.settings.auto_start_minimized is False
 
     # disable() 失敗時は auto_start=True へ戻す
     app.settings = config.Settings(auto_start=True, auto_start_minimized=True)
-    app.auto_start_var.get.return_value = False
-    app.auto_start_minimized_var.get.return_value = False
+    app.auto_start_var.set(False)
+    app.auto_start_minimized_var.set(False)
     monkeypatch.setattr(auto_start, "disable", lambda: False)
-    gui.App.save(app)
+    app.save()
     assert app.settings.auto_start is True
     assert app.settings.auto_start_minimized is True
 
 
-def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch):
-    app = gui.App.__new__(gui.App)
-    app.root = Mock()
-    app.settings = config.Settings()
-    app._stop = threading.Event()
-    app._commands = queue.Queue()
-    app._ui_tick_id = None
-    app._scroll_idle_id = None
-    app._want_show = threading.Event()
-    app._want_quit = threading.Event()
-    app._tray_ready = threading.Event()
-    app._start_minimized = True
+def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch, make_app):
+    app = make_app(start_minimized=True, stop_poller=True)
+    deiconify_spy = Mock()
+    monkeypatch.setattr(app.root, "deiconify", deiconify_spy)
+    monkeypatch.setattr(app.root, "mainloop", lambda: None)
     app._make_tray = Mock(return_value=None)
     app.run()
-    app.root.deiconify.assert_called_once()
+    deiconify_spy.assert_called_once()
 
     if sys.platform == "win32":
         class _SilentFailIcon:
@@ -413,13 +393,7 @@ def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch):
             def run_detached(self, setup):
                 self.setup_fn = setup
 
-        app2 = gui.App.__new__(gui.App)
-        app2.root = Mock()
-        app2.settings = config.Settings()
-        app2._want_show = threading.Event()
-        app2._want_quit = threading.Event()
-        app2._tray_ready = threading.Event()
-        app2._start_minimized = True
+        app2 = make_app(start_minimized=True, stop_poller=True)
         monkeypatch.setattr(gui.pystray, "Icon", _SilentFailIcon)
         tray = app2._make_tray()
         tray.setup_fn(tray)
@@ -435,13 +409,7 @@ def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch):
             def visible(self, value):
                 raise OSError("tray unavailable")
 
-        app3 = gui.App.__new__(gui.App)
-        app3.root = Mock()
-        app3.settings = config.Settings()
-        app3._want_show = threading.Event()
-        app3._want_quit = threading.Event()
-        app3._tray_ready = threading.Event()
-        app3._start_minimized = True
+        app3 = make_app(start_minimized=True, stop_poller=True)
         monkeypatch.setattr(gui.pystray, "Icon", _RaisingIcon)
         tray3 = app3._make_tray()
         tray3.setup_fn(tray3)

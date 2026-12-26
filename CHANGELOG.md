@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #66 本番コード（`gui.py` / `fetch.py`）内のテスト用分岐（`_styled_ui`・モック救済 `hasattr`・`isinstance(HTTPConnection)`）を除去し、`tests/conftest.py` へ Windows Tcl/Tk 経路補完・`make_app`・`fake_dns`・`load_build_module` 共通 fixture を集約。`App.__new__` / `gui.App.*` 直接呼び出しと `test_xsoverlay.py` の固定 `sleep` 待機ループを解消し、`BatteryGauge` のフォント所有権と破棄を適正化。Removed test-only branches (`_styled_ui`, mock-rescue `hasattr` guards, and `isinstance(HTTPConnection)` checks) from production code (`gui.py` / `fetch.py`), consolidated shared `TCL_LIBRARY`/`TK_LIBRARY` setup, `make_app`, `fake_dns`, and `load_build_module` fixtures in `tests/conftest.py`, eliminated `App.__new__` / unbound `gui.App.*` test calls and fixed `sleep` polling loops in `test_xsoverlay.py`, and bound `BatteryGauge`'s font to its master widget with clean teardown.
+
 - #87 本番未使用の外部設定書換関数（`openvr_bridge.py` の `vrpathreg` 登録・解除・`steamvr.vrsettings` 書換等）、保留パッチ基盤（`patch_guard.py`）、旧設定キー（`wrist_battery_display` / `WRIST_BATTERY_API_AVAILABLE`）を整理し、日英ドキュメントと Issue テンプレートを同期。Removed unused external-config mutators and `vrpathreg` helpers from `openvr_bridge.py`, removed the unused `patch_guard.py` module and legacy `wrist_battery_display` / `WRIST_BATTERY_API_AVAILABLE` definitions, and synced bilingual docs and issue templates.
 
 - #92 Pillow `CVE-2026-137940`（`GHSA-rr9w-vmjp-9cg9`、修正版未公開）への多層防御として、未使用の `PIL.ImageMath` / `PIL._imagingmath` を `ft-battery-link.spec` の配布物ビルドから除外し、CI 検証と日英ライセンス文書へ反映。Excluded unused `PIL.ImageMath` / `PIL._imagingmath` from packaged builds in `ft-battery-link.spec` as defense-in-depth for Pillow `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`, no patched release yet), and updated CI checks and bilingual license notes.

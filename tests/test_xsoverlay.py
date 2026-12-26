@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import sys
+import threading
 import time
 import types
 
@@ -73,14 +74,18 @@ class _FakeConn:
 
 
 class _FakeWS:
-    def __init__(self):
+    def __init__(self, release_event: asyncio.Event | None = None):
         self.sent: list[str] = []
+        self._release_event = release_event
 
     async def send(self, data):
         self.sent.append(data)
 
     async def __aiter__(self):
         # 応答受信の無限ループ（実 WS の Update 配信を模す）
+        if self._release_event is not None:
+            await self._release_event.wait()
+            return
         while True:
             await asyncio.sleep(0.05)
             yield "{}"
@@ -106,13 +111,16 @@ def test_connect_send_and_stop(monkeypatch):
     ws = _FakeWS()
     mod = _install_fake_websockets(monkeypatch, ws)
     statuses: list[bool] = []
-    client = XSOverlayClient(reconnect_interval=0.05, on_status=statuses.append)
+    connected_ev = threading.Event()
+
+    def on_status(running: bool) -> None:
+        statuses.append(running)
+        if running:
+            connected_ev.set()
+
+    client = XSOverlayClient(reconnect_interval=0.05, on_status=on_status)
     client.start()
-    # 接続確認（スレッド起動待ち）
-    for _ in range(40):
-        if client.connected:
-            break
-        time.sleep(0.05)
+    assert connected_ev.wait(timeout=5.0)
     assert client.connected
     assert statuses == [True]
     assert mod.connect_kwargs[0]["proxy"] is None
@@ -134,11 +142,23 @@ def test_connect_send_and_stop(monkeypatch):
 
 def test_on_status_fires_only_on_change(monkeypatch):
     # 接続失敗の繰り返しで on_status(False) が重複発火しない（初期 False と区別しない）
-    _install_fake_websockets(monkeypatch, None, fail=True)
+    mod = _install_fake_websockets(monkeypatch, None, fail=True)
+    failures = 0
+    enough_failures = threading.Event()
+
+    class _CountingFail(_FakeConn):
+        def __init__(self, url, **kwargs):
+            nonlocal failures
+            failures += 1
+            if failures >= 3:
+                enough_failures.set()
+            raise ConnectionError("XSOverlay なし")
+
+    mod.connect = _CountingFail
     statuses: list[bool] = []
-    client = XSOverlayClient(reconnect_interval=0.05, on_status=statuses.append)
+    client = XSOverlayClient(reconnect_interval=0.01, on_status=statuses.append)
     client.start()
-    time.sleep(0.3)  # 複数回の再接続失敗を通過させる
+    assert enough_failures.wait(timeout=5.0)
     client.stop()
     assert statuses == []
     assert client.connected is False
@@ -157,13 +177,14 @@ def test_reconnect(monkeypatch):
             return self.ws
 
     mod.connect = Retry
-    client = XSOverlayClient(reconnect_interval=0.01)
+    connected_ev = threading.Event()
+    client = XSOverlayClient(
+        reconnect_interval=0.01,
+        on_status=lambda running: connected_ev.set() if running else None,
+    )
     client.start()
     try:
-        for _ in range(100):
-            if client.connected:
-                break
-            time.sleep(0.01)
+        assert connected_ev.wait(timeout=5.0)
         assert client.connected and len(attempts) == 2
     finally:
         client.stop()
@@ -189,13 +210,15 @@ def test_send_notification_icon_loader_fallback_and_disable(monkeypatch):
         {"icon_base64": ""},
     ):
         ws.sent.clear()
-        client = XSOverlayClient(reconnect_interval=0.01, **loader_or_val)  # type: ignore[arg-type]
+        connected_ev = threading.Event()
+        client = XSOverlayClient(
+            reconnect_interval=0.01,
+            on_status=lambda running, ev=connected_ev: ev.set() if running else None,
+            **loader_or_val,  # type: ignore[arg-type]
+        )
         client.start()
         try:
-            for _ in range(40):
-                if client.connected:
-                    break
-                time.sleep(0.02)
+            assert connected_ev.wait(timeout=5.0)
             assert client.connected
             assert client.send_notification("通知") is True
             msg = json.loads(ws.sent[0])
@@ -213,26 +236,27 @@ def test_stop_unstarted_closes_loop_and_survives_status_callback_error(monkeypat
     unstarted.stop()
     assert unstarted._loop.is_closed()
 
+    send_entered = threading.Event()
+
     class _SlowSendWS(_FakeWS):
         async def send(self, data):
+            send_entered.set()
             await asyncio.sleep(10.0)
 
     ws = _SlowSendWS()
     _install_fake_websockets(monkeypatch, ws)
+    status_called = threading.Event()
 
     def bad_status(_connected):
+        status_called.set()
         raise RuntimeError("callback boom")
 
     client = XSOverlayClient(reconnect_interval=0.05, on_status=bad_status)
     client.start()
     try:
-        for _ in range(40):
-            if client.connected:
-                break
-            time.sleep(0.02)
+        assert status_called.wait(timeout=5.0)
         assert client.connected
 
-        import threading
         send_done = threading.Event()
         result_box: list[bool] = []
 
@@ -241,7 +265,7 @@ def test_stop_unstarted_closes_loop_and_survives_status_callback_error(monkeypat
             send_done.set()
 
         threading.Thread(target=sender, daemon=True).start()
-        time.sleep(0.05)
+        assert send_entered.wait(timeout=5.0)
         t0 = time.monotonic()
         client.stop()
         assert time.monotonic() - t0 < 2.0
@@ -254,13 +278,20 @@ def test_stop_unstarted_closes_loop_and_survives_status_callback_error(monkeypat
 
 def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_block(monkeypatch):
     import socket
-    import threading
 
     # 1. 長い reconnect_interval (10秒) の失敗待機中でも stop() は即時終了する
-    _install_fake_websockets(monkeypatch, None, fail=True)
+    mod = _install_fake_websockets(monkeypatch, None, fail=True)
+    connect_attempted = threading.Event()
+
+    class _SignalFail(_FakeConn):
+        def __init__(self, url, **kwargs):
+            connect_attempted.set()
+            raise ConnectionError("XSOverlay なし")
+
+    mod.connect = _SignalFail
     slow_client = XSOverlayClient(reconnect_interval=10.0)
     slow_client.start()
-    time.sleep(0.1)
+    assert connect_attempted.wait(timeout=5.0)
     t0 = time.monotonic()
     slow_client.stop()
     assert time.monotonic() - t0 < 1.5
@@ -276,7 +307,6 @@ def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_bloc
 
         async def __aiter__(self):
             if self.drop_once:
-                await asyncio.sleep(0.02)
                 return
             while True:
                 await asyncio.sleep(0.05)
@@ -294,13 +324,17 @@ def test_long_backoff_stop_disconnect_recovery_send_error_and_real_redirect_bloc
 
     mod.connect = _SeqConn
     statuses: list[bool] = []
-    rec_client = XSOverlayClient(reconnect_interval=0.02, on_status=statuses.append)
+    recovered_ev = threading.Event()
+
+    def record_status(running: bool) -> None:
+        statuses.append(running)
+        if statuses == [True, False, True]:
+            recovered_ev.set()
+
+    rec_client = XSOverlayClient(reconnect_interval=0.01, on_status=record_status)
     rec_client.start()
     try:
-        for _ in range(100):
-            if statuses == [True, False, True]:
-                break
-            time.sleep(0.02)
+        assert recovered_ev.wait(timeout=5.0)
         assert statuses == [True, False, True]
         assert rec_client.send_notification("boom") is False
     finally:

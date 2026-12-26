@@ -305,7 +305,7 @@ class BatteryGauge(tk.Canvas):
         kwargs.setdefault("highlightthickness", 0)
         kwargs.setdefault("bd", 0)
         super().__init__(master, **kwargs)
-        self._scale_font = tkfont.Font(family=FONT_FAMILY, size=7)
+        self._scale_font = tkfont.Font(root=master, family=FONT_FAMILY, size=7)
         metrics = self._layout_metrics()
         self.configure(height=height if height is not None else metrics["total_h"])
         self._value: int = 0
@@ -313,6 +313,10 @@ class BatteryGauge(tk.Canvas):
         self._state: str = STATE_UNSET
         self._thresholds: tuple[int, ...] = ()
         self.bind("<Configure>", lambda _e: self._redraw())
+
+    def destroy(self) -> None:
+        self._scale_font = None
+        super().destroy()
 
     def _layout_metrics(self) -> dict[str, int]:
         """フォント実測 linespace から本体・三角行・文字行の高さと間隔を算出する。"""
@@ -549,7 +553,6 @@ class App:
         self._window_icon_photo = None
         self._window_icon_applied = False
         self._header_icon_photo = None
-        self._styled_ui = False
         self._resolved_theme = resolve_theme(settings.theme)
         self._palette = PALETTES[self._resolved_theme]
         self._active_tab = 0
@@ -606,7 +609,7 @@ class App:
         png_path = asset_path("app_icon.png")
         if png_path.exists():
             try:
-                self._window_icon_photo = tk.PhotoImage(file=str(png_path))
+                self._window_icon_photo = tk.PhotoImage(file=str(png_path), master=self.root)
                 self.root.iconphoto(True, self._window_icon_photo)
                 self._window_icon_applied = True
             except tk.TclError:
@@ -624,8 +627,7 @@ class App:
     def _sync_wrist_labels(self, lang: str) -> None:
         status = self._wrist_status_text(lang)
         self.wrist_label.config(text=status)
-        if hasattr(self, "_openvr_hint_label"):
-            self._openvr_hint_label.config(text=status)
+        self._openvr_hint_label.config(text=status)
 
     def _post(self, fn) -> None:
         """ワーカースレッドからメインスレッド適用予定の callable を投入する。"""
@@ -729,8 +731,6 @@ class App:
     def _set_status_tone(self, tone: str) -> None:
         """フッターステータス行の文字色をトーン別に変更する。"""
         self._status_tone = tone
-        if getattr(self, "_styled_ui", False) is not True:
-            return
         p = self._palette
         color = {
             "ok": p["status_ok"],
@@ -741,8 +741,6 @@ class App:
 
     # --- スクロール制御 ---
     def _on_scroll_canvas_configure(self, event) -> None:
-        if getattr(self, "_styled_ui", False) is not True:
-            return
         canvas_w = max(1, event.width)
         self._scroll_canvas.itemconfigure(self._scroll_win_id, width=canvas_w)
         if canvas_w != getattr(self, "_last_wrap_w", 0):
@@ -771,15 +769,11 @@ class App:
 
     def _sync_auto_start_minimized_state(self) -> None:
         """自動起動の有効状態に応じて最小化起動オプションの操作可否を同期する。"""
-        if not hasattr(self, "auto_start_minimized_cb") or not hasattr(self, "auto_start_cb"):
-            return
         parent_disabled = str(self.auto_start_cb.cget("state")) == str(tk.DISABLED)
         enabled = (not parent_disabled) and bool(self.auto_start_var.get())
         self.auto_start_minimized_cb.config(state=tk.NORMAL if enabled else tk.DISABLED)
 
     def _schedule_sync_scrollregion(self) -> None:
-        if getattr(self, "_styled_ui", False) is not True:
-            return
         if self._scroll_idle_id is not None:
             try:
                 self.root.after_cancel(self._scroll_idle_id)
@@ -793,7 +787,7 @@ class App:
     def _sync_scrollregion(self) -> None:
         self._scroll_idle_id = None
         # 初期計測中は高さ1pxのキャンバスとスクロールバー自身の要求高が交互に反映されるのを防ぐ。
-        if getattr(self, "_styled_ui", False) is not True or self._measuring_layout:
+        if self._measuring_layout:
             return
         try:
             if not self.root.winfo_exists():
@@ -817,7 +811,7 @@ class App:
             return
 
     def _on_mousewheel(self, event) -> None:
-        if getattr(self, "_styled_ui", False) is not True or not self._can_scroll:
+        if not self._can_scroll:
             return
         delta = getattr(event, "delta", 0)
         if delta:
@@ -836,21 +830,18 @@ class App:
                 frame.pack(fill="both", expand=True)
             else:
                 frame.pack_forget()
-        if getattr(self, "_styled_ui", False) is True:
-            # 設定タブ（idx==1）のみ保存バーを下部固定で表示する
-            if idx == 1:
-                if self._save_bar.winfo_manager() != "pack":
-                    self._save_bar.pack(side="bottom", fill="x", before=self._scroll_host)
-            else:
-                if self._save_bar.winfo_manager() == "pack":
-                    self._save_bar.pack_forget()
-            self._scroll_canvas.yview_moveto(0.0)
-            self._style_tabs()
-            self._schedule_sync_scrollregion()
+        # 設定タブ（idx==1）のみ保存バーを下部固定で表示する
+        if idx == 1:
+            if self._save_bar.winfo_manager() != "pack":
+                self._save_bar.pack(side="bottom", fill="x", before=self._scroll_host)
+        else:
+            if self._save_bar.winfo_manager() == "pack":
+                self._save_bar.pack_forget()
+        self._scroll_canvas.yview_moveto(0.0)
+        self._style_tabs()
+        self._schedule_sync_scrollregion()
 
     def _style_tabs(self) -> None:
-        if getattr(self, "_styled_ui", False) is not True:
-            return
         p = self._palette
         for i, (btn, accent) in enumerate(zip(self._tab_buttons, self._tab_accents)):
             if i == self._active_tab:
@@ -877,7 +868,7 @@ class App:
                 )
 
     def _on_tab_hover(self, idx: int, entering: bool) -> None:
-        if idx == self._active_tab or getattr(self, "_styled_ui", False) is not True:
+        if idx == self._active_tab:
             return
         p = self._palette
         self._tab_buttons[idx].configure(
@@ -889,13 +880,10 @@ class App:
         """テーマ設定（system / dark / light）を切り替えて即時反映する。"""
         normalized = mode if mode in VALID_THEMES else "system"
         self.settings = replace(self.settings, theme=normalized)
-        if hasattr(self, "theme_var"):
-            self.theme_var.set(normalized)
+        self.theme_var.set(normalized)
         self._apply_theme()
 
     def _style_theme_buttons(self) -> None:
-        if getattr(self, "_styled_ui", False) is not True:
-            return
         p = self._palette
         current = self.settings.theme if self.settings.theme in VALID_THEMES else "system"
         for mode, btn in self._theme_buttons.items():
@@ -914,8 +902,6 @@ class App:
         self._resolved_theme = resolved
         p = PALETTES[resolved]
         self._palette = p
-        if getattr(self, "_styled_ui", False) is not True:
-            return
 
         self.root.configure(bg=p["window"])
         _apply_windows_titlebar_theme(self.root, resolved)
@@ -999,7 +985,6 @@ class App:
     def _build(self) -> None:
         lang = self.settings.language
         p = self._palette
-        self._styled_ui = True
         self._cards: list[tk.Frame] = []
         self._window_frames: list[tk.Frame] = []
         self._card_frames: list[tk.Frame] = []
@@ -1045,9 +1030,9 @@ class App:
                     icon_sz = max(20, int(round(22 * scale)))
                     with Image.open(png_path) as im:
                         resized = im.resize((icon_sz, icon_sz), Image.Resampling.LANCZOS)
-                        self._header_icon_photo = ImageTk.PhotoImage(resized)
+                        self._header_icon_photo = ImageTk.PhotoImage(resized, master=self.root)
                 else:
-                    self._header_icon_photo = tk.PhotoImage(file=str(png_path)).subsample(10, 10)
+                    self._header_icon_photo = tk.PhotoImage(file=str(png_path), master=self.root).subsample(10, 10)
                 icon_lbl = tk.Label(header_left, image=self._header_icon_photo, bg=p["window"])
                 icon_lbl.pack(side="left", padx=(0, 8))
                 self._window_labels.append(icon_lbl)
@@ -1392,7 +1377,10 @@ class App:
 
         self.thresholds_label = tk.Label(conn_grid, text=t(lang, "thresholds"), **label_kw)
         self.thresholds_label.grid(row=0, column=0, sticky="w", padx=(0, 10), pady=3)
-        self.threshold_var = tk.StringVar(value=", ".join(str(x) for x in self.settings.thresholds))
+        self.threshold_var = tk.StringVar(
+            master=self.root,
+            value=", ".join(str(x) for x in self.settings.thresholds),
+        )
         th_entry = tk.Entry(conn_grid, textvariable=self.threshold_var, width=18, **entry_kw)
         th_entry.grid(row=0, column=1, sticky="we", pady=3)
         self._thresholds_hint_label = tk.Label(
@@ -1408,7 +1396,7 @@ class App:
 
         self.device_host_label = tk.Label(conn_grid, text=t(lang, "device_host"), **label_kw)
         self.device_host_label.grid(row=2, column=0, sticky="w", padx=(0, 10), pady=3)
-        self.host_var = tk.StringVar(value=self.settings.device_host)
+        self.host_var = tk.StringVar(master=self.root, value=self.settings.device_host)
         host_entry = tk.Entry(conn_grid, textvariable=self.host_var, width=22, **entry_kw)
         host_entry.grid(row=2, column=1, sticky="we", pady=3)
         self._host_hint_label = tk.Label(
@@ -1440,7 +1428,7 @@ class App:
             "anchor": "w",
             "highlightthickness": 0,
         }
-        self.auto_start_var = tk.BooleanVar(value=self.settings.auto_start)
+        self.auto_start_var = tk.BooleanVar(master=self.root, value=self.settings.auto_start)
         self.auto_start_cb = tk.Checkbutton(
             opt_card,
             text=t(lang, "auto_start"),
@@ -1450,7 +1438,9 @@ class App:
         )
         self.auto_start_cb.pack(fill="x", pady=2)
 
-        self.auto_start_minimized_var = tk.BooleanVar(value=self.settings.auto_start_minimized)
+        self.auto_start_minimized_var = tk.BooleanVar(
+            master=self.root, value=self.settings.auto_start_minimized
+        )
         self.auto_start_minimized_cb = tk.Checkbutton(
             opt_card,
             text=t(lang, "auto_start_minimized"),
@@ -1459,7 +1449,7 @@ class App:
         )
         self.auto_start_minimized_cb.pack(fill="x", padx=(20, 0), pady=(0, 2))
 
-        self.openvr_var = tk.BooleanVar(value=self.settings.openvr_driver_enabled)
+        self.openvr_var = tk.BooleanVar(master=self.root, value=self.settings.openvr_driver_enabled)
         self.openvr_cb = tk.Checkbutton(
             opt_card, text=t(lang, "openvr_enable"), variable=self.openvr_var, **cb_kw
         )
@@ -1493,7 +1483,7 @@ class App:
         self.theme_label.pack(side="left", padx=(0, 10))
         self._secondary_labels.append(self.theme_label)
 
-        self.theme_var = tk.StringVar(value=self.settings.theme)
+        self.theme_var = tk.StringVar(master=self.root, value=self.settings.theme)
         theme_seg = tk.Frame(theme_row, bg=p["card"])
         theme_seg.pack(side="left", fill="x")
         self._card_frames.append(theme_seg)
@@ -1574,8 +1564,6 @@ class App:
         self._sync_scrollregion()
 
     def _on_footer_configure(self, width: int) -> None:
-        if getattr(self, "_styled_ui", False) is not True:
-            return
         scale = getattr(self, "_ui_scale", 1.0)
         wrap_w = max(140, width - int(round(24 * scale)))
         if wrap_w != getattr(self, "_last_footer_wrap_w", 0):
@@ -1587,13 +1575,11 @@ class App:
         lang = self.settings.language
         self.root.title(t(lang, "app_title"))
         self._sync_wrist_labels(lang)
-        if hasattr(self, "openvr_cb"):
-            self.openvr_cb.config(text=t(lang, "openvr_enable"))
+        self.openvr_cb.config(text=t(lang, "openvr_enable"))
         self.thresholds_label.config(text=t(lang, "thresholds"))
         self.device_host_label.config(text=t(lang, "device_host"))
         self.auto_start_cb.config(text=t(lang, "auto_start"))
-        if hasattr(self, "auto_start_minimized_cb"):
-            self.auto_start_minimized_cb.config(text=t(lang, "auto_start_minimized"))
+        self.auto_start_minimized_cb.config(text=t(lang, "auto_start_minimized"))
         self.conn_btn.config(text=t(lang, "button_conn_test"))
         self.notify_btn.config(text=t(lang, "button_notify_test"))
         self.fw_hint.config(text=t(lang, "fw_hint"))
@@ -1607,49 +1593,45 @@ class App:
             text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
         )
         status_key = getattr(self, "_status_key", None)
-        if status_key and hasattr(self, "status_line"):
+        if status_key:
             self.status_line.config(text=t(lang, status_key))
 
-        if getattr(self, "_styled_ui", False) is True:
-            self._header_title_label.config(text=t(lang, "app_title"))
-            self._hero_name_label.config(text=t(lang, "device_short_name"))
-            self._thresholds_summary_label.config(
-                text=_alerts_summary_text(lang, self.settings.thresholds)
-            )
-            self._tab_buttons[0].config(text=t(lang, "tab_overview"))
-            self._tab_buttons[1].config(text=t(lang, "tab_settings"))
-            if self._section_device is not None:
-                self._section_device.config(text=t(lang, "section_device"))
-            if self._section_fw is not None:
-                self._section_fw.config(text=t(lang, "section_fw"))
-            if self._section_connection is not None:
-                self._section_connection.config(text=t(lang, "section_connection"))
-            if self._section_options is not None:
-                self._section_options.config(text=t(lang, "section_options"))
-            self._thresholds_hint_label.config(text=t(lang, "thresholds_hint"))
-            self._host_hint_label.config(text=t(lang, "host_hint"))
-            self.theme_label.config(text=t(lang, "theme"))
-            for mode, btn in self._theme_buttons.items():
-                btn.config(text=t(lang, f"theme_{mode}"))
-            self._theme_hint_label.config(text=t(lang, "theme_hint"))
-            self._set_pill_tone(self.ws_label, "ok" if self.ws.connected else "warn")
-            with self._snap_lock:
-                snap = self._snapshot
-                pending = self._target_pending
-            if not pending and snap is not None:
-                self._render_snapshot(snap, lang)
-            else:
-                self._render_empty_snapshot(lang)
-            if self._tray is not None and getattr(self._tray, "visible", False):
-                try:
-                    self._tray.title = self._tray_title(lang, getattr(self, "_tray_soc", None))
-                    self._tray.update_menu()
-                except (OSError, RuntimeError):
-                    pass
-            self._schedule_sync_scrollregion()
+        self._header_title_label.config(text=t(lang, "app_title"))
+        self._hero_name_label.config(text=t(lang, "device_short_name"))
+        self._thresholds_summary_label.config(
+            text=_alerts_summary_text(lang, self.settings.thresholds)
+        )
+        self._tab_buttons[0].config(text=t(lang, "tab_overview"))
+        self._tab_buttons[1].config(text=t(lang, "tab_settings"))
+        if self._section_device is not None:
+            self._section_device.config(text=t(lang, "section_device"))
+        if self._section_fw is not None:
+            self._section_fw.config(text=t(lang, "section_fw"))
+        if self._section_connection is not None:
+            self._section_connection.config(text=t(lang, "section_connection"))
+        if self._section_options is not None:
+            self._section_options.config(text=t(lang, "section_options"))
+        self._thresholds_hint_label.config(text=t(lang, "thresholds_hint"))
+        self._host_hint_label.config(text=t(lang, "host_hint"))
+        self.theme_label.config(text=t(lang, "theme"))
+        for mode, btn in self._theme_buttons.items():
+            btn.config(text=t(lang, f"theme_{mode}"))
+        self._theme_hint_label.config(text=t(lang, "theme_hint"))
+        self._set_pill_tone(self.ws_label, "ok" if self.ws.connected else "warn")
+        with self._snap_lock:
+            snap = self._snapshot
+            pending = self._target_pending
+        if not pending and snap is not None:
+            self._render_snapshot(snap, lang)
         else:
-            # テスト用の最小モック互換
-            self.battery_label.config(text=t(lang, "battery"))
+            self._render_empty_snapshot(lang)
+        if self._tray is not None and getattr(self._tray, "visible", False):
+            try:
+                self._tray.title = self._tray_title(lang, getattr(self, "_tray_soc", None))
+                self._tray.update_menu()
+            except (OSError, RuntimeError):
+                pass
+        self._schedule_sync_scrollregion()
 
     def toggle_language(self) -> None:
         self.settings = replace(
@@ -1797,8 +1779,7 @@ class App:
         self.progress["value"] = 0
         self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
         self._soc_sub_label.config(text=t(lang, "battery_no_data"))
-        if isinstance(getattr(self, "progress", None), BatteryGauge):
-            self.progress.set_reading(None, STATE_UNSET, self.settings.thresholds)
+        self.progress.set_reading(None, STATE_UNSET, self.settings.thresholds)
         self.conn_label.config(text=t(lang, "state_unset"))
         self._conn_tone = "neutral"
         self._set_pill_tone(self.conn_label, "neutral")
@@ -1810,32 +1791,19 @@ class App:
         self.diag_line_label.config(text="-")
 
     def _render_snapshot(self, snap: BatterySnapshot, lang: str) -> None:
-        if getattr(self, "_styled_ui", False) is True:
-            if snap.soc is not None:
-                self.progress["value"] = snap.soc
-                _, _, val_color = _soc_gauge_colors(snap.soc, snap.state, self._palette)
-                self.battery_label.config(text=f"{snap.soc}%", fg=val_color)
-                self._soc_sub_label.config(
-                    text=t(lang, "battery_retained") if snap.state == STATE_FAILED else ""
-                )
-            else:
-                self.progress["value"] = 0
-                self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
-                self._soc_sub_label.config(text=t(lang, "battery_no_data"))
+        if snap.soc is not None:
+            self.progress["value"] = snap.soc
+            _, _, val_color = _soc_gauge_colors(snap.soc, snap.state, self._palette)
+            self.battery_label.config(text=f"{snap.soc}%", fg=val_color)
+            self._soc_sub_label.config(
+                text=t(lang, "battery_retained") if snap.state == STATE_FAILED else ""
+            )
         else:
-            if snap.soc is not None:
-                # 失効前の保持残量（STATE_FAILED含む）も言語切替後に再描画する
-                self.progress["value"] = snap.soc
-                self.battery_label.config(
-                    text=f"{t(lang, 'battery')}: {snap.soc}%"
-                    + (f" (FW {snap.version})" if snap.version else "")
-                )
-            else:
-                self.progress["value"] = 0
-                self.battery_label.config(text=f"{t(lang, 'battery')}: -")
+            self.progress["value"] = 0
+            self.battery_label.config(text="--%", fg=self._palette["fg_muted"])
+            self._soc_sub_label.config(text=t(lang, "battery_no_data"))
 
-        if isinstance(getattr(self, "progress", None), BatteryGauge):
-            self.progress.set_reading(snap.soc, snap.state, self.settings.thresholds)
+        self.progress.set_reading(snap.soc, snap.state, self.settings.thresholds)
 
         state_text = {
             STATE_OK: t(lang, "state_ok"),
@@ -1850,8 +1818,7 @@ class App:
             STATE_EXPIRED: "err",
             STATE_UNSET: "neutral",
         }[snap.state]
-        if getattr(self, "_styled_ui", False) is True:
-            self._set_pill_tone(self.conn_label, self._conn_tone)
+        self._set_pill_tone(self.conn_label, self._conn_tone)
 
         # 最終更新は成功時の壁時計時刻。失敗・失効中は最後の成功時刻のまま（誤上書きしない）
         self.fw_current.config(text=t(lang, "fw_current") + ": " + (snap.version or "-"))
@@ -1919,9 +1886,8 @@ class App:
             if self._want_show.is_set():
                 self._want_show.clear()
                 self.root.deiconify()
-                if getattr(self, "_styled_ui", False) is True:
-                    _apply_windows_titlebar_theme(self.root, self._resolved_theme)
-                    self._schedule_sync_scrollregion()
+                _apply_windows_titlebar_theme(self.root, self._resolved_theme)
+                self._schedule_sync_scrollregion()
                 self.root.lift()
                 try:
                     self.root.attributes("-topmost", True)
@@ -1935,7 +1901,7 @@ class App:
 
             now = time.monotonic()
             # 「システムに合わせる」設定時は OS テーマ切替に自動追従する（1秒間隔で判定）
-            if getattr(self, "_styled_ui", False) is True and self.settings.theme == "system":
+            if self.settings.theme == "system":
                 if now - getattr(self, "_last_theme_check", 0.0) >= 1.0:
                     self._last_theme_check = now
                     if detect_system_theme() != self._resolved_theme:
@@ -1967,8 +1933,7 @@ class App:
                 text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
             )
             self._ws_tone = "ok" if self.ws.connected else "warn"
-            if getattr(self, "_styled_ui", False) is True:
-                self._set_pill_tone(self.ws_label, self._ws_tone)
+            self._set_pill_tone(self.ws_label, self._ws_tone)
 
         finally:
             if (stop is None or not stop.is_set()) and not self._want_quit.is_set():
@@ -2066,22 +2031,14 @@ class App:
             self._set_status_tone("err")
             return
         old_host = self.settings.device_host
-        raw_theme = self.theme_var.get() if hasattr(self, "theme_var") else self.settings.theme
+        raw_theme = self.theme_var.get()
         theme_value = raw_theme if isinstance(raw_theme, str) and raw_theme in VALID_THEMES else self.settings.theme
-        raw_min = (
-            self.auto_start_minimized_var.get()
-            if hasattr(self, "auto_start_minimized_var")
-            else self.settings.auto_start_minimized
-        )
+        raw_min = self.auto_start_minimized_var.get()
         auto_start_minimized = (
             raw_min if isinstance(raw_min, bool) else self.settings.auto_start_minimized
         )
         normalized_thresholds = sorted(set(thresholds), reverse=True)
-        raw_openvr = (
-            self.openvr_var.get()
-            if hasattr(self, "openvr_var")
-            else self.settings.openvr_driver_enabled
-        )
+        raw_openvr = self.openvr_var.get()
         openvr_enabled = raw_openvr if isinstance(raw_openvr, bool) else self.settings.openvr_driver_enabled
         # GUIで変更していない設定項目（周期・検出・WS URL等）を保持する
         overrides = {
@@ -2122,10 +2079,8 @@ class App:
                 s.auto_start = previous.auto_start
                 s.auto_start_minimized = previous.auto_start_minimized
             self.auto_start_var.set(s.auto_start)
-            if hasattr(self, "auto_start_minimized_var"):
-                self.auto_start_minimized_var.set(s.auto_start_minimized)
-            if getattr(self, "_styled_ui", False) is True:
-                self._sync_auto_start_minimized_state()
+            self.auto_start_minimized_var.set(s.auto_start_minimized)
+            self._sync_auto_start_minimized_state()
             try:
                 save_settings(s)
             except (OSError, ValueError):
@@ -2159,23 +2114,20 @@ class App:
                 openvr_bridge.set_enabled(
                     s.openvr_driver_enabled, self._snapshot, now_mono=self.monitor.clock_now()
                 )
-        if changed and getattr(self, "_styled_ui", False) is True:
+        if changed:
             self._clear_target_display()
         self._commands.put(_PollerCommand("apply_settings", apply_settings))
-        if hasattr(self, "wrist_label"):
-            self._sync_wrist_labels(lang)
-        if isinstance(getattr(self, "progress", None), BatteryGauge):
-            with self._snap_lock:
-                snap = self._snapshot
-            self.progress.set_reading(
-                snap.soc if snap else None,
-                snap.state if snap else STATE_UNSET,
-                s.thresholds,
-            )
-        if getattr(self, "_styled_ui", False) is True:
-            self._thresholds_summary_label.config(
-                text=_alerts_summary_text(lang, s.thresholds)
-            )
+        self._sync_wrist_labels(lang)
+        with self._snap_lock:
+            snap = self._snapshot
+        self.progress.set_reading(
+            snap.soc if snap else None,
+            snap.state if snap else STATE_UNSET,
+            s.thresholds,
+        )
+        self._thresholds_summary_label.config(
+            text=_alerts_summary_text(lang, s.thresholds)
+        )
         if not registered:
             status_key, tone = "startup_error", "warn"
         else:
@@ -2262,6 +2214,9 @@ class App:
         ):
             if hasattr(self, var_attr):
                 setattr(self, var_attr, None)
+        progress = getattr(self, "progress", None)
+        if progress is not None and hasattr(progress, "_scale_font"):
+            progress._scale_font = None
         if root is not None:
             if withdraw_root:
                 try:
