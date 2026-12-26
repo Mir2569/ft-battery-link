@@ -44,14 +44,6 @@ See the [Issue #70 investigation (Japanese)](issue70_openvr_wrist_investigation.
 
 In **Settings → Connection & Alerts → Battery levels for alerts (%)**, enter whole numbers from 0 to 99 separated by commas, such as `20, 10, 5`. Click **Save settings**. Each level triggers once. If a reading crosses multiple levels, only the lowest one triggers. Alerts reset at 25% by default. The reset level automatically rises above the highest configured alert level if needed.
 
-## Sharing with other tools (optional)
-
-Enable **Share battery level with other tools on this PC** in **Settings → Options** and save only if a local widget or tool needs it. This is off by default. Wrist display and alerts work with it off.
-
-The local HTTP server listens on `127.0.0.1:42137`. `GET /ft` returns the cached percentage (0–100) or `null` if unavailable, expired, or switching devices. `GET /icon.png` returns the app icon without polling the device, triggering alerts, or changing the read status. Responses exclude IP addresses, settings, firmware versions and credentials. Disable sharing and save, or exit the app, to release the port.
-
-**Waiting for a request** means no recent battery reads. **Recent request received** means the app responded to `GET /ft`. If the port is in use, see [Troubleshooting](troubleshooting.en.md).
-
 ## Features
 
 - Auto-discovery: extracts only the host from the camera URL in `LastOpenedFaceCamera` inside Baballonia's settings file `LocalSettings.json` (standard location `%APPDATA%\ProjectBabble\ApplicationData`). JSON files up to 1 MiB are parsed locally. Full settings and credentials are never stored. Video is never read. Hosts resolving outside the LAN, URLs with credentials, and device paths are rejected
