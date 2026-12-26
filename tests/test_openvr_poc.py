@@ -665,3 +665,90 @@ def test_setup_iss_contains_steamvr_driver_register_and_unregister() -> None:
     assert "RunVRPathReg('adddriver'" in iss
     assert "RunVRPathReg('removedriver'" in iss
     assert "openvr_battery_state.json" in iss
+
+
+@pytest.mark.parametrize("mode", ["manual", "to_auto", "auto", "back"])
+def test_switch_rejects_old_readings(tmp_path, monkeypatch, mode):
+    from ft_battery_link import config, gui, openvr_bridge
+
+    a, b = "a.local", "b.local"
+    path = tmp_path / "state.json"
+    history = []
+    original = openvr_bridge._atomic_write_json
+
+    def record(file, payload):
+        original(file, payload)
+        history.append(json.loads(path.read_text(encoding="utf-8"))["soc"])
+
+    monkeypatch.setattr(openvr_bridge, "_atomic_write_json", record)
+    entered, release = threading.Event(), threading.Event()
+    switched, proceed = threading.Event(), threading.Event()
+    detected = [a if mode == "auto" else b]
+    calls = []
+
+    def fetch(host, port):
+        calls.append(host)
+        if len(calls) == 1:
+            return b"window.__SOC=80;"
+        if len(calls) == 2 and mode != "auto":
+            entered.set()
+            release.wait(5)
+            return b"window.__SOC=79;"
+        if not switched.is_set():
+            switched.set()
+            proceed.wait(5)
+            raise FetchError("offline")
+        return b"window.__SOC=0;"
+
+    settings = config.Settings(device_host="" if mode == "auto" else a)
+    monitor = BatteryMonitor(host=settings.device_host, detect_fn=lambda: detected[0],
+                             fetch_fn=fetch, fetch_interval=100)
+    bridge = openvr_bridge.OpenVRBatteryBridge(path)
+    try:
+        app = gui.App(settings, monitor, MagicMock(connected=False), openvr_bridge=bridge)
+    except tk.TclError as exc:
+        pytest.skip(str(exc))
+    try:
+        def drain():
+            done = threading.Event()
+            app._commands.put(done.set)
+            assert done.wait(3)
+
+        drain()
+        # コマンドの処理開始は取得完了より前なので、次の開始まで待つ。
+        drain()
+        assert history[-1] == 80
+        if mode == "auto":
+            detected[0] = b
+            app._commands.put("test")
+        else:
+            app.test_connection()
+            assert entered.wait(3)
+            assert history[-1] == 80
+            app.host_var.set("" if mode == "to_auto" else b)
+            app.save()
+            assert history[-1] is None
+            if mode == "back":
+                app.host_var.set(a)
+                app.save()
+            release.set()
+        assert switched.wait(3)
+        assert history[-1] is None and app._snapshot.soc is None
+        proceed.set()
+        drain()
+        assert calls[-1] == (a if mode == "back" else b)
+        assert 79 not in history
+        if mode != "back":
+            assert history[-1] is None
+            app._commands.put("test")
+            drain()
+        assert history[-1] == 0 and app._snapshot.soc == 0
+        while not app._ui_events.empty():
+            app._ui_events.get_nowait()()
+        assert str(app.conn_btn.cget("state")) == "normal"
+        app.save()
+        assert history[-1] == 0
+    finally:
+        release.set()
+        proceed.set()
+        app.destroy()

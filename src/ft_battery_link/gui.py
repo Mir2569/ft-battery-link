@@ -493,6 +493,9 @@ class BatteryGauge(tk.Canvas):
 
 
 class App:
+    _requested_generation = 0
+    _applied_generation = 0
+
     def __init__(
         self,
         settings: Settings,
@@ -567,6 +570,7 @@ class App:
                 bool(settings.openvr_driver_enabled),
                 write_stopped=False,
             )
+        self.monitor.on_target_change = self._auto_target_changed
         self._poller_thread = threading.Thread(target=self._poller, daemon=True)
         self._poller_thread.start()
         listen_activate_signal()
@@ -1703,6 +1707,34 @@ class App:
         self._last_display = float("-inf")
 
     # --- 背景スレッド ---
+    def _auto_target_changed(self) -> None:
+        # 自動検出先が変わったら、新しい機器への通信より先に旧残量を消す。
+        with self._snap_lock:
+            if self._applied_generation != self._requested_generation:
+                return
+            self._snapshot = BatterySnapshot(None, None, None, STATE_UNSET)
+            if self.openvr_bridge is not None:
+                self.openvr_bridge.publish_snapshot(self._snapshot, now_mono=self.monitor.clock_now())
+        self._post(self._refresh_auto_target)
+
+    def _refresh_auto_target(self) -> None:
+        self._last_display = float("-inf")
+        with self._snap_lock:
+            snap = self._snapshot
+        if snap is None or snap.soc is None:
+            self._clear_target_display()
+
+    def _clear_target_display(self) -> None:
+        self._render_empty_snapshot(self.settings.language)
+        self._last_display = float("-inf")
+        if self._tray is not None and self._tray.visible:
+            try:
+                self._tray.icon = self._tray_image(None)
+                self._tray.title = self._tray_title(self.settings.language, None)
+                self._tray_soc = None
+            except (OSError, RuntimeError):
+                pass
+
     def _poller(self) -> None:
         while not self._stop.is_set():
             try:
@@ -1720,14 +1752,19 @@ class App:
             if self._stop.is_set():
                 break
             with self._snap_lock:
+                # 公開直前の世代確認と書き込みを保存側の無効化と直列化する。
+                if self._applied_generation != self._requested_generation:
+                    if testing:
+                        self._post(lambda: self.conn_btn.config(state=tk.NORMAL))
+                    continue
                 self._snapshot = snap
-            openvr_bridge = getattr(self, "openvr_bridge", None)
-            if openvr_bridge is not None:
-                openvr_bridge.publish_snapshot(snap, now_mono=self.monitor.clock_now())
+                openvr_bridge = getattr(self, "openvr_bridge", None)
+                if openvr_bridge is not None:
+                    openvr_bridge.publish_snapshot(snap, now_mono=self.monitor.clock_now())
             if testing:
                 self._post(lambda state=snap.state: self._show_test(state))
             if callable(command):
-                self._post(self._target_applied)
+                self._post(lambda gen=self._applied_generation: self._target_applied(gen))
             if snap.notification_level is not None:
                 lang = self.settings.language
                 ok = self.ws.send_notification(
@@ -1748,8 +1785,10 @@ class App:
                     else:
                         sn.cancel_alert()
 
-    def _target_applied(self):
+    def _target_applied(self, generation):
         with self._snap_lock:
+            if generation != self._requested_generation:
+                return
             self._target_pending = False
         self.save_btn.config(state=tk.NORMAL)
         self._last_display = float("-inf")
@@ -2109,6 +2148,7 @@ class App:
         def apply_settings():
             if changed:
                 self.monitor.set_target(s.device_host)
+                self._applied_generation = generation
             if changed or (s.thresholds, s.reenable_at) != (previous.thresholds, previous.reenable_at):
                 with self._notifier_lock:
                     new = ThresholdNotifier(tuple(s.thresholds), s.reenable_at)
@@ -2118,7 +2158,18 @@ class App:
 
         self.save_btn.config(state=tk.DISABLED)
         with self._snap_lock:
-            self._target_pending = changed
+            if changed:
+                self._requested_generation += 1
+                self._target_pending = True
+                self._snapshot = BatterySnapshot(None, None, None, STATE_UNSET)
+            generation = self._requested_generation
+            openvr_bridge = getattr(self, "openvr_bridge", None)
+            if openvr_bridge is not None:
+                openvr_bridge.set_enabled(
+                    s.openvr_driver_enabled, self._snapshot, now_mono=self.monitor.clock_now()
+                )
+        if changed and getattr(self, "_styled_ui", False) is True:
+            self._clear_target_display()
         self._commands.put(apply_settings)
         http_ok = True
         if self.local_http is not None:
@@ -2129,15 +2180,6 @@ class App:
             else:
                 self.local_http.stop()
             self._sync_local_http_labels(lang)
-        openvr_bridge = getattr(self, "openvr_bridge", None)
-        if openvr_bridge is not None:
-            with self._snap_lock:
-                snap_for_ovr = self._snapshot
-            openvr_bridge.set_enabled(
-                s.openvr_driver_enabled,
-                snap_for_ovr,
-                now_mono=self.monitor.clock_now(),
-            )
         if hasattr(self, "wrist_label"):
             self._sync_wrist_labels(lang)
         if isinstance(getattr(self, "progress", None), BatteryGauge):
