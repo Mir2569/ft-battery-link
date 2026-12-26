@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #72 外部ツール向けのローカルHTTPサーバーを廃止しました。外部ツールや自作ウィジェットは `/ft` と `/icon.png` から残量やアイコンを取得できなくなります。手首表示と低残量通知は引き続き使えます。 The local HTTP server has been removed. External tools and custom widgets can no longer get battery levels or icons from `/ft` and `/icon.png`. Wrist display and low battery alerts still work.
+
 - #73 接続先の変更時に旧機器の残量が手首に再表示される問題を修正。Discard late battery readings after manual or automatic target changes.
 
 - #79 CI の検証を維持し、Windows 配布物の自動保存を main への push 時の7日間に限定。手動実行では必要な場合に1日間保存可能。CI keeps all checks and automatically stores Windows artifacts for seven days only on pushes to main. Manual runs can opt in to one day of storage.

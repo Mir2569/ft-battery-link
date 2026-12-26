@@ -57,13 +57,16 @@ def test_broken_json_falls_back(tmp_path):
     assert load_settings(p) == Settings()
 
 
-def test_local_http_enabled_default_and_validation(tmp_path):
-    assert Settings().local_http_enabled is False
+def test_removed_http_key_is_ignored_and_not_saved(tmp_path):
     p = tmp_path / "settings.json"
-    p.write_text(json.dumps({"local_http_enabled": "yes"}), encoding="utf-8")
-    assert load_settings(p).local_http_enabled is False
-    p.write_text(json.dumps({"local_http_enabled": True}), encoding="utf-8")
-    assert load_settings(p).local_http_enabled is True
+    for value in (True, False, "yes", {"invalid": 1}):
+        data = {"language": "en", "openvr_driver_enabled": False, "local_http_enabled": value}
+        p.write_text(json.dumps(data), encoding="utf-8")
+        settings = load_settings(p)
+        assert settings == Settings(language="en", openvr_driver_enabled=False)
+        save_settings(settings, p)
+        assert "local_http_enabled" not in json.loads(p.read_text(encoding="utf-8"))
+        assert load_settings(p) == settings
 
 
 def test_theme_default_roundtrip_and_validation(tmp_path):
@@ -115,11 +118,10 @@ def test_bom_deep_nest_and_ws_url_hardening(tmp_path, monkeypatch):
         assert Settings(xsoverlay_ws_url=bad_ws).validated().xsoverlay_ws_url == Settings().xsoverlay_ws_url
 
     # GUI で閾値を一時的に上げた後に戻すと reenable_at も 25 に復帰する
-    app = MagicMock(settings=Settings(), _commands=queue.Queue(), local_http=None)
+    app = MagicMock(settings=Settings(), _commands=queue.Queue())
     app.ws.connected = False
     app.host_var.get.return_value = ""
     app.auto_start_var.get.return_value = False
-    app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "disable", lambda: True)
 
     app.threshold_var.get.return_value = "85, 20, 10"

@@ -90,11 +90,10 @@ def test_retry_and_confirm():
 
 
 def test_gui_save(monkeypatch):
-    app = MagicMock(settings=config.Settings(device_port=8000), _commands=queue.Queue(), local_http=None)
+    app = MagicMock(settings=config.Settings(device_port=8000), _commands=queue.Queue())
     app.ws.connected = False
     app.host_var.get.return_value = "camera.local"
     app.auto_start_var.get.return_value = False
-    app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "disable", lambda: False)
     for bad in ("", "x", "100", "2,,5", "-1"):
         app.threshold_var.get.return_value = bad
@@ -194,18 +193,18 @@ def test_main_entrypoint_branches_and_cleanup(monkeypatch, tmp_path):
         run_mock.assert_not_called()
         rel.assert_not_called()
 
-    # 2. _run(): notifier.pause() が ws.start() より前、local_http.start() 実行、app.run() 例外時も stop() 保証
+    # 2. _run(): notifier.pause() が ws.start() より前、app.run() 例外時も stop() 保証
     monkeypatch.setattr(sys, "argv", ["app"])
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     custom_cfg = tmp_path / "custom_baballonia.json"
     monkeypatch.setattr(
         entry,
         "load_settings",
-        lambda: entry.Settings(
-            local_http_enabled=True,
-            use_baballonia_detection=True,
-            baballonia_settings_path=str(custom_cfg),
-        ),
+        lambda: config.parse_settings({
+            "use_baballonia_detection": True,
+            "baballonia_settings_path": str(custom_cfg),
+            "local_http_enabled": True,
+        }),
     )
     order: list[str] = []
     notifier_mock = MagicMock()
@@ -215,10 +214,6 @@ def test_main_entrypoint_branches_and_cleanup(monkeypatch, tmp_path):
     ws_mock.start.side_effect = lambda: order.append("ws.start")
     ws_mock.stop.side_effect = lambda: order.append("ws.stop")
     monkeypatch.setattr(entry, "XSOverlayClient", lambda *a, **k: ws_mock)
-    http_mock = MagicMock()
-    http_mock.start.side_effect = lambda: order.append("http.start") or True
-    http_mock.stop.side_effect = lambda: order.append("http.stop")
-    monkeypatch.setattr(entry, "LocalBatteryServer", lambda *a, **k: http_mock)
     monitor_cls = MagicMock()
     monkeypatch.setattr(entry, "BatteryMonitor", monitor_cls)
     app_inst = MagicMock()
@@ -227,10 +222,15 @@ def test_main_entrypoint_branches_and_cleanup(monkeypatch, tmp_path):
     detect_seen: list[object] = []
     monkeypatch.setattr(entry, "detect_host", lambda p: detect_seen.append(p) or None)
 
-    with pytest.raises(RuntimeError, match="gui crash"):
-        entry._run()
-    assert order[:3] == ["notifier.pause", "ws.start", "http.start"]
-    assert order[-2:] == ["http.stop", "ws.stop"]
+    # 廃止した設定が残っていても、起動時に待ち受けを開始しない。
+    bind = MagicMock(side_effect=AssertionError("unexpected bind"))
+    with monkeypatch.context() as m:
+        m.setattr("socket.socket.bind", bind)
+        with pytest.raises(RuntimeError, match="gui crash"):
+            entry._run()
+    bind.assert_not_called()
+    assert order[:2] == ["notifier.pause", "ws.start"]
+    assert order[-1] == "ws.stop"
     monitor_cls.call_args.kwargs["detect_fn"]()
     assert detect_seen == [custom_cfg]
 
@@ -258,12 +258,11 @@ def language_app():
         "auto_start_cb", "conn_btn", "notify_btn", "discord_btn", "guide_btn", "save_btn",
         "lang_button", "settings_button", "diag_header_label", "conn_label", "fw_current",
         "fw_hint", "updated_label", "mdns_name_label", "mdns_resolve_label", "ip_match_label",
-        "verified_ip_label", "diag_line_label", "ws_label", "local_http_cb", "local_http_label",
+        "verified_ip_label", "diag_line_label", "ws_label",
     ):
         setattr(app, attr, MagicMock())
     app.progress = {}
     app.ws = MagicMock(connected=False)
-    app.local_http = None
     app._ui_events = queue.Queue()
     app._want_show = threading.Event()
     app._want_quit = threading.Event()
@@ -298,12 +297,11 @@ def test_fw_link_failure(language_app, monkeypatch, error):
 
 
 def test_gui_save_reverts_auto_start_on_enable_failure(monkeypatch):
-    app = MagicMock(settings=config.Settings(), _commands=queue.Queue(), local_http=None)
+    app = MagicMock(settings=config.Settings(), _commands=queue.Queue())
     app.ws.connected = False
     app.threshold_var.get.return_value = "20,10,5"
     app.host_var.get.return_value = ""
     app.auto_start_var.get.return_value = True
-    app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "enable", lambda: False)
     gui.App.save(app)
     assert app.settings.auto_start is False
@@ -329,7 +327,6 @@ def test_auto_start_minimized_cli_and_registration(monkeypatch):
         app_mock, ws_mock = Mock(), Mock()
         monkeypatch.setattr(entry, "App", app_mock)
         monkeypatch.setattr(entry, "XSOverlayClient", ws_mock)
-        monkeypatch.setattr(entry, "LocalBatteryServer", Mock())
         monkeypatch.setattr(entry, "BatteryMonitor", Mock())
         assert entry._run() == 0
         assert app_mock.call_args.kwargs["start_minimized"] is expected_minimized
@@ -342,13 +339,12 @@ def test_gui_save_auto_start_minimized_and_rollback(monkeypatch):
         calls.append(minimized)
         return True
 
-    app = MagicMock(settings=config.Settings(), _commands=queue.Queue(), local_http=None)
+    app = MagicMock(settings=config.Settings(), _commands=queue.Queue())
     app.ws.connected = False
     app.threshold_var.get.return_value = "20,10,5"
     app.host_var.get.return_value = ""
     app.auto_start_var.get.return_value = True
     app.auto_start_minimized_var.get.return_value = True
-    app.local_http_var.get.return_value = False
     monkeypatch.setattr(auto_start, "enable", fake_enable)
     gui.App.save(app)
     assert calls == [True]
@@ -387,7 +383,6 @@ def test_start_minimized_falls_back_when_tray_unavailable(monkeypatch):
     app = gui.App.__new__(gui.App)
     app.root = Mock()
     app.settings = config.Settings()
-    app.local_http = None
     app._stop = threading.Event()
     app._commands = queue.Queue()
     app._ui_tick_id = None

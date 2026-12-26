@@ -36,17 +36,9 @@ from .engine import (
 )
 from .i18n import t
 from .icons import asset_path, render_tray_icon
-from .local_http import (
-    HTTP_ACTIVE,
-    HTTP_CONFLICT,
-    HTTP_DISABLED,
-    HTTP_WAITING,
-    LocalBatteryServer,
-)
 from .notify import ThresholdNotifier
 from .openvr_bridge import OpenVRBatteryBridge, is_driver_registered
 from .single_instance import close_activate_signal, listen_activate_signal, poll_activate_signal
-from .soc import validate_soc
 from .state import is_lan_ip_literal
 from .xsoverlay import XSOverlayClient
 
@@ -501,7 +493,6 @@ class App:
         settings: Settings,
         monitor: BatteryMonitor,
         ws: XSOverlayClient,
-        local_http: LocalBatteryServer | None = None,
         *,
         openvr_bridge: OpenVRBatteryBridge | None = None,
         start_minimized: bool = False,
@@ -509,7 +500,6 @@ class App:
         self.settings = settings
         self.monitor = monitor
         self.ws = ws
-        self.local_http = local_http
         self.openvr_bridge = openvr_bridge
         self.notifier: ThresholdNotifier = monitor.notifier  # type: ignore[assignment]
 
@@ -563,8 +553,6 @@ class App:
         ws.on_status = self._on_ws_status
         if ws.connected and self.notifier is not None:
             self.notifier.resume()  # 初期接続済みなら休止状態を解除
-        if self.local_http is not None:
-            self.local_http.set_provider(self._shared_soc)
         if self.openvr_bridge is not None:
             self.openvr_bridge.set_enabled(
                 bool(settings.openvr_driver_enabled),
@@ -595,19 +583,6 @@ class App:
             except tk.TclError:
                 self._window_icon_photo = None
 
-    def _shared_soc(self) -> int | None:
-        """ローカルHTTP共有用の残量を返す（機器通信や通知は起こさない）。"""
-        with self._snap_lock:
-            pending = self._target_pending
-            snap = self._snapshot
-        if pending or snap is None or snap.soc is None or snap.last_success is None:
-            return None
-        if snap.state in (STATE_EXPIRED, STATE_UNSET):
-            return None
-        if self.monitor.clock_now() - snap.last_success > self.settings.expire_seconds:
-            return None
-        return validate_soc(snap.soc)
-
     def _wrist_status_text(self, lang: str) -> str:
         if not self.settings.openvr_driver_enabled:
             return t(lang, "wrist_off")
@@ -622,17 +597,6 @@ class App:
         self.wrist_label.config(text=status)
         if hasattr(self, "_openvr_hint_label"):
             self._openvr_hint_label.config(text=status)
-
-    def _local_http_status_text(self, lang: str) -> str:
-        if self.local_http is None:
-            return t(lang, "local_http_disabled")
-        key = {
-            HTTP_DISABLED: "local_http_disabled",
-            HTTP_WAITING: "local_http_waiting",
-            HTTP_ACTIVE: "local_http_active",
-            HTTP_CONFLICT: "local_http_conflict",
-        }.get(self.local_http.status(), "local_http_disabled")
-        return t(lang, key)
 
     def _post(self, fn) -> None:
         """ワーカースレッドからメインスレッド適用予定の callable を投入する。"""
@@ -746,15 +710,6 @@ class App:
         }.get(tone, p["fg_secondary"])
         self.status_line.configure(fg=color)
 
-    def _sync_local_http_labels(self, lang: str) -> None:
-        http_text = self._local_http_status_text(lang)
-        self.local_http_label.config(text=http_text)
-        if getattr(self, "_styled_ui", False) is True:
-            conflict = self.local_http is not None and self.local_http.status() == HTTP_CONFLICT
-            fg = self._palette["status_warn"] if conflict else self._palette["fg_muted"]
-            self.local_http_label.config(fg=fg)
-            self._settings_http_label.config(text=http_text, fg=fg)
-
     # --- スクロール制御 ---
     def _on_scroll_canvas_configure(self, event) -> None:
         if getattr(self, "_styled_ui", False) is not True:
@@ -769,12 +724,10 @@ class App:
             for lbl in (
                 self.wrist_label,
                 self.fw_hint,
-                self.local_http_label,
                 self.diag_line_label,
                 self._thresholds_hint_label,
                 self._host_hint_label,
                 self._openvr_hint_label,
-                self._settings_http_label,
                 self._theme_hint_label,
             ):
                 lbl.configure(wraplength=card_wrap)
@@ -1001,7 +954,6 @@ class App:
         self._set_status_tone(self._status_tone)
         self._set_pill_tone(self.conn_label, self._conn_tone)
         self._set_pill_tone(self.ws_label, self._ws_tone)
-        self._sync_local_http_labels(self.settings.language)
 
         self.progress.set_palette(p)
         with self._snap_lock:
@@ -1346,18 +1298,7 @@ class App:
             font=(FONT_FAMILY, 8), anchor="w", justify="left",
         )
         self.wrist_label.pack(fill="x", pady=(4, 1))
-        self.local_http_label = tk.Label(
-            dev_card,
-            text=self._local_http_status_text(lang),
-            wraplength=wrap_w,
-            bg=p["card"],
-            fg=p["fg_muted"],
-            font=(FONT_FAMILY, 8),
-            anchor="w",
-            justify="left",
-        )
-        self.local_http_label.pack(fill="x", pady=(1, 0))
-        self._muted_labels.extend([self.wrist_label, self.local_http_label])
+        self._muted_labels.append(self.wrist_label)
 
         # ファームウェアカード
         fw_card, self._section_fw = self._make_card(tab_overview, t(lang, "section_fw"))
@@ -1507,30 +1448,12 @@ class App:
         self._openvr_hint_label.pack(fill="x", padx=(20, 0), pady=(1, 4))
         self._muted_labels.append(self._openvr_hint_label)
 
-        self.local_http_var = tk.BooleanVar(value=self.settings.local_http_enabled)
-        self.local_http_cb = tk.Checkbutton(
-            opt_card, text=t(lang, "local_http_enable"), variable=self.local_http_var, **cb_kw
-        )
-        self.local_http_cb.pack(fill="x", pady=2)
         self._checkbuttons.extend([
             self.auto_start_cb,
             self.auto_start_minimized_cb,
             self.openvr_cb,
-            self.local_http_cb,
         ])
         self._sync_auto_start_minimized_state()
-
-        self._settings_http_label = tk.Label(
-            opt_card,
-            text=self._local_http_status_text(lang),
-            bg=p["card"],
-            fg=p["fg_muted"],
-            font=(FONT_FAMILY, 8),
-            anchor="w",
-            wraplength=wrap_w,
-        )
-        self._settings_http_label.pack(fill="x", padx=(20, 0), pady=(2, 6))
-        self._muted_labels.append(self._settings_http_label)
 
         # テーマ切替行（システムに合わせる / ダーク / ライト）
         theme_row = tk.Frame(opt_card, bg=p["card"])
@@ -1650,8 +1573,6 @@ class App:
         self.save_btn.config(text=t(lang, "button_save"))
         self.lang_button.config(text=t(lang, "button_language"))
         self.settings_button.config(text=t(lang, "button_open_settings"))
-        self.local_http_cb.config(text=t(lang, "local_http_enable"))
-        self._sync_local_http_labels(lang)
         self.diag_header_label.config(text=t(lang, "diag_header"))
         self.ws_label.config(
             text=t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped")
@@ -1902,7 +1823,6 @@ class App:
             state_text,
             t(lang, "xsoverlay_running" if self.ws.connected else "xsoverlay_stopped"),
             ip_text,
-            self._local_http_status_text(lang),
         ]))
 
     def _ui_tick(self) -> None:
@@ -1979,7 +1899,6 @@ class App:
             if getattr(self, "_styled_ui", False) is True:
                 self._set_pill_tone(self.ws_label, self._ws_tone)
 
-            self._sync_local_http_labels(lang)
         finally:
             if (stop is None or not stop.is_set()) and not self._want_quit.is_set():
                 if getattr(self, "_ui_tick_id", None) is not None:
@@ -2100,7 +2019,6 @@ class App:
             "device_host": host,
             "auto_start": self.auto_start_var.get(),
             "auto_start_minimized": auto_start_minimized,
-            "local_http_enabled": self.local_http_var.get(),
             "openvr_driver_enabled": openvr_enabled,
             "theme": theme_value,
         }
@@ -2171,15 +2089,6 @@ class App:
         if changed and getattr(self, "_styled_ui", False) is True:
             self._clear_target_display()
         self._commands.put(apply_settings)
-        http_ok = True
-        if self.local_http is not None:
-            if s.local_http_enabled:
-                http_ok = self.local_http.start()
-            elif hasattr(self.local_http, "stop_async"):
-                self.local_http.stop_async()
-            else:
-                self.local_http.stop()
-            self._sync_local_http_labels(lang)
         if hasattr(self, "wrist_label"):
             self._sync_wrist_labels(lang)
         if isinstance(getattr(self, "progress", None), BatteryGauge):
@@ -2196,8 +2105,6 @@ class App:
             )
         if not registered:
             status_key, tone = "startup_error", "warn"
-        elif not http_ok:
-            status_key, tone = "local_http_conflict", "warn"
         else:
             status_key, tone = "settings_saved", "ok"
         self._status_key = status_key
@@ -2281,8 +2188,6 @@ class App:
                 self.root.destroy()
             except (AttributeError, tk.TclError):
                 pass
-            if self.local_http is not None:
-                self.local_http.stop()
             if tray is not None:
                 tray.stop()
 
