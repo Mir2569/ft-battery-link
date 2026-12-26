@@ -21,6 +21,8 @@ Python の起点は `run.py` → `src/ft_battery_link/__main__.py`。以下のPy
 | 手首にFTが出ない | `openvr_bridge.py` → 状態JSON → [OpenVRドライバー](../../poc/openvr_driver/src/driver_ftbatterylink.cpp) → SteamVR | 設定の保存、ドライバー同梱・登録、状態の鮮度、HMD描画の順に確認する。 |
 | 通知が来ない | `notify.py`・`engine.py` → `gui.py` の送信処理 → `xsoverlay.py` | 閾値判定、接続、送信結果、送信済み確定を分ける。公式WebSocketの `SendNotification` を使う。 |
 
+接続先の保存時は要求世代を進め、ポーラーで適用した世代と一致する場合だけ結果を公開する。自動検出先の変更時も取得前に残量を無効化する。検出の一時失敗は変更と区別する。
+
 手首表示は既存のスナップショットを再利用する。キャッシュの再出力で取得時刻を延ばさない。無効化・終了後に遅れて完了した取得が停止状態を上書きしないことを確認する。
 
 両経路とも[廃止予定の外部共有](decisions.md#現在の判断)に依存しない。手首や通知の復旧手順に外部共有の有効化を含めない。

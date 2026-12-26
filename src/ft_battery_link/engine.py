@@ -84,6 +84,8 @@ class BatteryMonitor:
         save_verified: SaveIpFn | None = None,
         load_verified: LoadIpFn | None = None,
     ) -> None:
+        self.on_target_change: Callable[[], None] | None = None
+        self._detected_host: str | None = None
         self._host = host
         self._port = port
         self._detect_fn = detect_fn
@@ -115,19 +117,25 @@ class BatteryMonitor:
         """手動指定ホストの変更（IP変更対応）。旧機器のキャッシュをクリアする。"""
         with self._lock:
             self._host = host
-            self._verified_ip = None
-            if self.settings_notifier:
-                self.settings_notifier.reset()
-            self._last_fetch = None
-            self._soc = None
-            self._version = None
-            self._mdns_name = None
-            self._resolved_ip = None
-            self._resolve_failed = False
-            self._ip_match = IP_UNKNOWN
-            self._last_error = None
-            self._last_success = None
-            self._success_wall = None
+            self._detected_host = None
+            self._clear_reading()
+
+    def _clear_reading(self) -> None:
+        if self.notifier is not None:
+            self.notifier.reset()
+        self._verified_ip = None
+        if self.settings_notifier:
+            self.settings_notifier.reset()
+        self._last_fetch = None
+        self._soc = None
+        self._version = None
+        self._mdns_name = None
+        self._resolved_ip = None
+        self._resolve_failed = False
+        self._ip_match = IP_UNKNOWN
+        self._last_error = None
+        self._last_success = None
+        self._success_wall = None
 
     def clock_now(self) -> float:
         """エンジンと同じ時計の現在時刻を返す。"""
@@ -151,9 +159,19 @@ class BatteryMonitor:
             return self._host  # 手動指定を尊重
         detected = self._detect_fn() if self._detect_fn is not None else None
         if detected:
+            # 検証済みIPへの切り替えは同じ機器。未知の別名は安全側で再取得する。
+            if (self._detected_host is not None
+                    and detected.casefold() != self._detected_host.casefold()
+                    and detected != self._verified_ip):
+                self._clear_reading()
+                if self.on_target_change:
+                    self.on_target_change()
+            self._detected_host = detected
             return detected
         # 検出失敗時のみ検証済みIPへフォールバック（名前解決失敗だけで固定しない）
         if self._verified_ip:
+            if self._detected_host is None:
+                self._detected_host = self._verified_ip
             return self._verified_ip
         return None
 
@@ -173,8 +191,8 @@ class BatteryMonitor:
                 )
             return self._snapshot(now, None, False)
 
-        self._last_fetch = now
         host = self._current_host()
+        self._last_fetch = now
         if host is None:
             if self._last_success is not None:
                 self._last_error = "接続先を検出できません"

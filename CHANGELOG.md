@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #73 接続先の変更時に旧機器の残量が手首に再表示される問題を修正。Discard late battery readings after manual or automatic target changes.
+
 - #79 CI の検証を維持し、Windows 配布物の自動保存を main への push 時の7日間に限定。手動実行では必要な場合に1日間保存可能。CI keeps all checks and automatically stores Windows artifacts for seven days only on pushes to main. Manual runs can opt in to one day of storage.
 
 - 手首表示と外部ツールへの残量共有を設定画面で区別し、通知する残量の入力例とエラー案内を改善。日英の手順と参考画像を更新。Clarified wrist display, external sharing and alert levels in both languages. Updated setup instructions and screenshots.
