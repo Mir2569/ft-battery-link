@@ -488,6 +488,7 @@ begin
     LocalStateFile := ExpandConstant('{localappdata}\FTBatteryLink\openvr_battery_state.json');
     if FileExists(LocalStateFile) then
       DeleteFile(LocalStateFile);
+    RemoveDir(ExpandConstant('{localappdata}\FTBatteryLink'));
     Exit;
   end;
   if CurUninstallStep <> usPostUninstall then Exit;
