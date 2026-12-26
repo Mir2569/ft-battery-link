@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #63 通知状態機械（`ThresholdNotifier` / `SettingsNameNotifier`）の排他ロック境界を `BatteryMonitor` と `App` で統一し、設定変更の不変置換・世代管理と `_target_pending` のロック保護・型付きポーラーコマンド・冪等なシャットダウン処理統合・`SingleInstanceGuard` コンテキスト管理を導入。Unified notification state-machine locking between `BatteryMonitor` and `App`, switched GUI language/theme updates to immutable `Settings` replacement, synchronized generation/pending flags under `_snap_lock`, introduced typed poller commands and an idempotent shutdown routine, and added `SingleInstanceGuard`.
+
 - #72 外部ツール向けのローカルHTTPサーバーを廃止しました。外部ツールや自作ウィジェットは `/ft` と `/icon.png` から残量やアイコンを取得できなくなります。手首表示と低残量通知は引き続き使えます。 The local HTTP server has been removed. External tools and custom widgets can no longer get battery levels or icons from `/ft` and `/icon.png`. Wrist display and low battery alerts still work.
 
 - #73 接続先の変更時に旧機器の残量が手首に再表示される問題を修正。Discard late battery readings after manual or automatic target changes.
