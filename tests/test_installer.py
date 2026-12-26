@@ -138,6 +138,50 @@ def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
     assert r"{app}\lib\pystray\_util\__pycache__" in iss_text
 
 
+def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
+    import ast
+    import re
+
+    spec_text = (ROOT / "ft-battery-link.spec").read_text(encoding="utf-8")
+    tree = ast.parse(spec_text)
+    upx_values = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "EXE":
+            for kw in node.keywords:
+                if kw.arg == "upx":
+                    upx_values.append(kw.value.value if isinstance(kw.value, ast.Constant) else object())
+    assert upx_values == [False]
+
+    iss_text = (ROOT / "scripts/setup.iss").read_text(encoding="utf-8-sig")
+    m = re.search(
+        r"if\s+CurUninstallStep\s*=\s*usUninstall\s+then\s+begin(.*?)"
+        r"if\s+CurUninstallStep\s*<>\s*usPostUninstall\s+then\s+Exit;",
+        iss_text,
+        re.DOTALL | re.IGNORECASE,
+    )
+    assert m is not None
+    assert re.search(
+        r"if\s+FileExists\(LocalStateFile\)\s+then\s+DeleteFile\(LocalStateFile\);\s*"
+        r"RemoveDir\(ExpandConstant\('\{localappdata\}\\FTBatteryLink'\)\);\s*"
+        r"Exit;",
+        m.group(1),
+        re.IGNORECASE,
+    )
+
+    ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    uses_refs = [
+        match.group(2)
+        for match in re.finditer(
+            r"^\s*(?:-\s+)?uses:\s*(['\"]?)([^\s#'\"]+)\1(?:\s+#.*)?$",
+            ci_text,
+            re.MULTILINE,
+        )
+    ]
+    assert len(uses_refs) >= 5
+    sha_pin_re = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*@[0-9a-f]{40}$")
+    assert all(sha_pin_re.fullmatch(ref) for ref in uses_refs), uses_refs
+
+
 def test_build_portable_is_atomic_on_error(tmp_path, monkeypatch):
     spec = importlib.util.spec_from_file_location("build", ROOT / "scripts/build.py")
     build = importlib.util.module_from_spec(spec)
