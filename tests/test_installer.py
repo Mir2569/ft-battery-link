@@ -125,6 +125,8 @@ def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch):
 
 
 def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
+    import ast
+
     run_text = (ROOT / "run.py").read_text(encoding="utf-8")
     spec_text = (ROOT / "ft-battery-link.spec").read_text(encoding="utf-8")
     iss_text = (ROOT / "scripts/setup.iss").read_text(encoding="utf-8-sig")
@@ -132,10 +134,36 @@ def test_spec_run_and_iss_bytecode_and_uninstall_contracts():
     assert "sys.dont_write_bytecode = True" in run_text
     assert "('B', None, 'OPTION')" in spec_text
     assert "ft_battery_link/data" not in spec_text
-    assert "excludes=['pystray']" in spec_text
+
+    tree = ast.parse(spec_text)
+    excludes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Analysis":
+            for kw in node.keywords:
+                if kw.arg == "excludes" and isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
+                    excludes.update(
+                        elt.value for elt in kw.value.elts
+                        if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+                    )
+    assert {"pystray", "PIL.ImageMath", "PIL._imagingmath"} <= excludes
+
     assert "[UninstallDelete]" in iss_text
     assert r"{app}\lib\pystray\__pycache__" in iss_text
     assert r"{app}\lib\pystray\_util\__pycache__" in iss_text
+
+
+def test_icons_render_without_pillow_imagemath(monkeypatch, tmp_path):
+    from ft_battery_link import icons
+
+    monkeypatch.setitem(sys.modules, "PIL.ImageMath", None)
+    monkeypatch.setitem(sys.modules, "PIL._imagingmath", None)
+    app_img = icons.render_app_icon(64)
+    tray_img = icons.render_tray_icon(50, 64)
+    assert app_img.size == (64, 64)
+    assert tray_img.size == (64, 64)
+    ico_path, png_path = icons.save_icon_assets(tmp_path, ico_sizes=(64, 32))
+    assert ico_path.exists() and ico_path.stat().st_size > 0
+    assert png_path.exists() and png_path.stat().st_size > 0
 
 
 def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
