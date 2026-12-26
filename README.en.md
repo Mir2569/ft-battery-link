@@ -10,6 +10,8 @@ Check the battery level and firmware version of your NareFace (NareTra) with FT 
 
 **To show FT on your wrist**, leave SteamVR driver registration enabled during setup. For the portable edition, [register the driver once](docs/features.en.md#wrist-display). In **Settings → Options**, select **Show battery level on the XSOverlay wrist panel** (on by default) and click **Save settings** if you changed it. Sharing with other tools can stay off.
 
+When you switch devices or automatic detection selects a different host, the app stops reporting a percentage to SteamVR until it obtains a new reading.
+
 **Windows 10/11 x64 only.** Neither edition requires Python. This independent project is not endorsed or supported by NareMotion, XSOverlay, or Valve.
 
 [Features and settings](docs/features.en.md) · [Project layout and build](docs/structure.en.md) · [Troubleshooting](docs/troubleshooting.en.md) · [Official NareFace online manual](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)

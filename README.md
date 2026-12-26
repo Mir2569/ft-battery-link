@@ -10,6 +10,8 @@ NareFace（ナレトラ）のバッテリー残量とファームウェアのバ
 
 **手首に「FT」を表示するには**、インストール時にSteamVRドライバーの登録をオンのままにします。ポータブル版では[初回にドライバーを登録](docs/features.md#手首のバッテリー表示)してください。アプリの「設定」→「オプション」→「XSOverlayの手首にバッテリー残量を表示する」は初期設定でオンです。変更したら「設定を保存」を押します。外部ツールとの共有はオフのままで使えます。
 
+接続先を変更した場合や自動検出先が変わった場合、新しい残量を取得するまで手首への数値の送信を停止します。
+
 **Windows 10/11 x64 専用・Python 不要**。個人開発の非公式アプリで、NareMotion / XSOverlay / Valve の承認・支援は受けていません。
 
 [機能と設定](docs/features.md) ｜ [構成・ビルド](docs/structure.md) ｜ [トラブルシューティング](docs/troubleshooting.md) ｜ [NareFace 公式オンラインマニュアル](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
