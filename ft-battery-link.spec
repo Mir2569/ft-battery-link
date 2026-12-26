@@ -12,7 +12,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['pystray'],
+    excludes=['pystray', 'PIL.ImageMath', 'PIL._imagingmath'],
     noarchive=False,
     optimize=0,
 )

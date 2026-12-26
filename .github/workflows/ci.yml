@@ -118,6 +118,9 @@ jobs:
             if (Test-Path (Join-Path $portableDir "lib\pystray\__pycache__")) {
               throw "Unexpected __pycache__ generated in portable lib/pystray"
             }
+            if (Get-ChildItem -Path $portableDir -Recurse -File -Filter "_imagingmath*.pyd" -ErrorAction SilentlyContinue) {
+              throw "Unexpected Pillow _imagingmath binary bundled in portable ZIP"
+            }
           } finally {
             Remove-Item $portableDir -Recurse -Force -ErrorAction SilentlyContinue
           }
@@ -151,6 +154,9 @@ jobs:
           }
           if (Test-Path (Join-Path $instDir "lib\pystray\__pycache__")) {
             throw "Unexpected __pycache__ generated in installed lib/pystray"
+          }
+          if (Get-ChildItem -Path $instDir -Recurse -File -Filter "_imagingmath*.pyd" -ErrorAction SilentlyContinue) {
+            throw "Unexpected Pillow _imagingmath binary bundled in installed directory"
           }
           $uninstall = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT", "/NORESTART" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) {
