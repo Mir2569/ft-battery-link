@@ -150,7 +150,7 @@ def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
             for kw in node.keywords:
                 if kw.arg == "upx":
                     upx_values.append(kw.value.value if isinstance(kw.value, ast.Constant) else object())
-    assert upx_values == [False]
+    assert len(upx_values) == 1 and upx_values[0] is False
 
     iss_text = (ROOT / "scripts/setup.iss").read_text(encoding="utf-8-sig")
     m = re.search(
@@ -160,19 +160,38 @@ def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
         re.DOTALL | re.IGNORECASE,
     )
     assert m is not None
-    assert re.search(
-        r"if\s+FileExists\(LocalStateFile\)\s+then\s+DeleteFile\(LocalStateFile\);\s*"
-        r"RemoveDir\(ExpandConstant\('\{localappdata\}\\FTBatteryLink'\)\);\s*"
-        r"Exit;",
-        m.group(1),
+    # Inno Setup 定数（{localappdata} 等）は残し、空白を含む通常コメントだけ除去して順序確認する
+    uninstall_body = m.group(1)
+    assign_m = re.search(
+        r"LocalStateFile\s*:=\s*ExpandConstant\('\{localappdata\}\\FTBatteryLink\\openvr_battery_state\.json'\);",
+        uninstall_body,
         re.IGNORECASE,
+    )
+    del_m = re.search(
+        r"if\s+FileExists\(LocalStateFile\)\s+then\s+DeleteFile\(LocalStateFile\);",
+        uninstall_body,
+        re.IGNORECASE,
+    )
+    rm_m = re.search(
+        r"RemoveDir\(ExpandConstant\('\{localappdata\}\\FTBatteryLink'\)\);",
+        uninstall_body,
+        re.IGNORECASE,
+    )
+    assert assign_m is not None and del_m is not None and rm_m is not None
+    assert assign_m.end() < del_m.start() < del_m.end() < rm_m.start()
+    # DeleteFile の if 文の中に RemoveDir が入っていないこと（空ディレクトリのみ残った場合も削除）
+    assert not re.search(
+        r"if\s+FileExists\(LocalStateFile\)\s+then\s+begin.*?RemoveDir",
+        uninstall_body,
+        re.DOTALL | re.IGNORECASE,
     )
 
     ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    # 通常形式・フロー形式（{ uses: ... }）の双方の uses 指定を捕捉する
     uses_refs = [
         match.group(2)
         for match in re.finditer(
-            r"^\s*(?:-\s+)?uses:\s*(['\"]?)([^\s#'\"]+)\1(?:\s+#.*)?$",
+            r"(?:^|[\s{,])(?:-\s+)?uses:\s*(['\"]?)([^\s#,}'\"]+)\1",
             ci_text,
             re.MULTILINE,
         )
