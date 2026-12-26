@@ -14,7 +14,6 @@ from .config import Settings, load_settings
 from .discovery import default_settings_path, detect_host
 from .engine import BatteryMonitor
 from .gui import App
-from .local_http import LocalBatteryServer
 from .migration import migrate_legacy
 from .notify import SettingsNameNotifier, ThresholdNotifier
 from .openvr_bridge import OpenVRBatteryBridge
@@ -59,7 +58,6 @@ def _run() -> int:
     settings_notifier = SettingsNameNotifier()
 
     ws = XSOverlayClient(settings.xsoverlay_ws_url)
-    local_http = LocalBatteryServer()
     openvr_bridge = (
         None
         if preview
@@ -90,7 +88,6 @@ def _run() -> int:
         settings,
         monitor,
         ws,
-        local_http=local_http,
         openvr_bridge=openvr_bridge,
         start_minimized=start_minimized,
     )  # on_status は App.__init__ で登録される
@@ -101,7 +98,6 @@ def _run() -> int:
             app.auto_start_cb,
             app.auto_start_minimized_cb,
             app.openvr_cb,
-            app.local_http_cb,
             app.conn_btn,
             app.notify_btn,
         ):
@@ -110,14 +106,11 @@ def _run() -> int:
         app.status_line.config(text="プレビュー（通信・保存なし） / Offline preview")
     else:
         ws.start()  # 登録後に接続開始
-        if settings.local_http_enabled:
-            local_http.start()
     try:
         app.run()
     finally:
         if openvr_bridge is not None:
             openvr_bridge.mark_stopped(permanent=True)
-        local_http.stop()
         ws.stop()
     return 0
 
