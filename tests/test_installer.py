@@ -166,6 +166,62 @@ def test_icons_render_without_pillow_imagemath(monkeypatch, tmp_path):
     assert png_path.exists() and png_path.stat().st_size > 0
 
 
+def test_verify_exe_archive_checks_carchive_and_embedded_pyz(monkeypatch, tmp_path):
+    spec = importlib.util.spec_from_file_location("build", ROOT / "scripts/build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    exe_path = tmp_path / "ft-battery-link.exe"
+    exe_path.write_bytes(b"stub")
+
+    def install_reader(carchive_toc, pyz_toc):
+        class _FakePyz:
+            toc = pyz_toc
+
+        class _FakeReader:
+            def __init__(self, filename):
+                assert filename == str(exe_path)
+                self.toc = carchive_toc
+
+            def open_embedded_archive(self, name):
+                assert name == "PYZ.pyz"
+                return _FakePyz()
+
+        monkeypatch.setattr("PyInstaller.archive.readers.CArchiveReader", _FakeReader)
+
+    base_carchive = {
+        r"PIL\_imaging.cp312-win_amd64.pyd": (0, 0, 0, 0, "b"),
+        "PYZ.pyz": (0, 0, 0, 0, "z"),
+    }
+    base_pyz = {"PIL.Image": (0, 0, 0), "ft_battery_link.icons": (0, 0, 0)}
+
+    # 1. 正常系: コア要素があり ImageMath 系が含まれない
+    install_reader(base_carchive, base_pyz)
+    build.verify_exe_archive(exe_path)
+
+    # 2. 異常系: Pillow コア要素が欠落していれば空振りさせず失敗する
+    install_reader({"PYZ.pyz": (0, 0, 0, 0, "z")}, base_pyz)
+    with pytest.raises(RuntimeError, match="expected Pillow core entries"):
+        build.verify_exe_archive(exe_path)
+
+    install_reader(base_carchive, {"ft_battery_link.icons": (0, 0, 0)})
+    with pytest.raises(RuntimeError, match="expected Pillow core entries"):
+        build.verify_exe_archive(exe_path)
+
+    # 3. 異常系: CArchive に _imagingmath*.pyd が混入していれば失敗する
+    install_reader(
+        {**base_carchive, r"PIL\_imagingmath.cp312-win_amd64.pyd": (0, 0, 0, 0, "b")},
+        base_pyz,
+    )
+    with pytest.raises(RuntimeError, match="Forbidden Pillow ImageMath"):
+        build.verify_exe_archive(exe_path)
+
+    # 4. 異常系: 埋め込み PYZ に PIL.ImageMath / PIL._imagingmath が混入していれば失敗する
+    for mod in ("PIL.ImageMath", "PIL._imagingmath"):
+        install_reader(base_carchive, {**base_pyz, mod: (0, 0, 0)})
+        with pytest.raises(RuntimeError, match="Forbidden Pillow ImageMath"):
+            build.verify_exe_archive(exe_path)
+
+
 def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
     import ast
     import re

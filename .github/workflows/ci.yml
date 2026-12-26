@@ -121,6 +121,8 @@ jobs:
             if (Get-ChildItem -Path $portableDir -Recurse -File -Filter "_imagingmath*.pyd" -ErrorAction SilentlyContinue) {
               throw "Unexpected Pillow _imagingmath binary bundled in portable ZIP"
             }
+            python scripts/build.py --verify-exe "$exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally {
             Remove-Item $portableDir -Recurse -Force -ErrorAction SilentlyContinue
           }
@@ -158,6 +160,8 @@ jobs:
           if (Get-ChildItem -Path $instDir -Recurse -File -Filter "_imagingmath*.pyd" -ErrorAction SilentlyContinue) {
             throw "Unexpected Pillow _imagingmath binary bundled in installed directory"
           }
+          python scripts/build.py --verify-exe "$exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $uninstall = Start-Process -FilePath $unins -ArgumentList "/VERYSILENT", "/NORESTART" -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) {
             throw "Silent uninstall failed with code $($uninstall.ExitCode)"
