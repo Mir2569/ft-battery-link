@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #86 SteamVR 仮想バッテリードライバーで日本語・CP932 外 Unicode パスの状態ファイルを読めるよう UTF-16 経路に対応し、登録遅延・ポーリング周期に単調増加クロック（`steady_clock`）を使用。`is_driver_registered()` でマニフェストと DLL の実在を確認するよう改善。Fixed OpenVR driver state file loading for non-ASCII/Unicode paths on Windows using UTF-16 APIs, switched registration delay and polling intervals to `steady_clock`, and checked manifest and DLL existence in `is_driver_registered()`.
+
 - #72 外部ツール向けのローカルHTTPサーバーを廃止しました。外部ツールや自作ウィジェットは `/ft` と `/icon.png` から残量やアイコンを取得できなくなります。手首表示と低残量通知は引き続き使えます。 The local HTTP server has been removed. External tools and custom widgets can no longer get battery levels or icons from `/ft` and `/icon.png`. Wrist display and low battery alerts still work.
 
 - #73 接続先の変更時に旧機器の残量が手首に再表示される問題を修正。Discard late battery readings after manual or automatic target changes.

@@ -9,12 +9,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <istream>
 #include <limits>
 #include <optional>
 #include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
+
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace ftbatterylink {
 
@@ -207,8 +218,8 @@ public:
 
         uint64_t acc = 0;
         const uint64_t limit = neg
-            ? (static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) + 1ULL)
-            : static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+            ? (static_cast<uint64_t>((std::numeric_limits<int64_t>::max)()) + 1ULL)
+            : static_cast<uint64_t>((std::numeric_limits<int64_t>::max)());
 
         while (pos_ < src_.size() && src_[pos_] >= '0' && src_[pos_] <= '9') {
             const uint64_t digit = static_cast<uint64_t>(src_[pos_] - '0');
@@ -223,7 +234,7 @@ public:
         }
         if (neg) {
             if (acc == limit) {
-                out = std::numeric_limits<int64_t>::min();
+                out = (std::numeric_limits<int64_t>::min)();
             } else {
                 out = -static_cast<int64_t>(acc);
             }
@@ -493,7 +504,7 @@ inline BatteryStateFile ParseBatteryStateJson(
             } else if (key == "ttl_seconds") {
                 int64_t ttl_val = 0;
                 if (!reader.ParseStrictInt64(ttl_val) || ttl_val <= 0 ||
-                    ttl_val > std::numeric_limits<int64_t>::max() / 1000) {
+                    ttl_val > (std::numeric_limits<int64_t>::max)() / 1000) {
                     return BatteryStateFile{};
                 }
                 result.ttl_seconds = ttl_val;
@@ -535,16 +546,15 @@ inline BatteryStateFile ParseBatteryStateJson(
     }
 }
 
-inline BatteryStateFile ReadStateFile(
-    const std::string& path,
+inline BatteryStateFile ReadStateStream(
+    std::istream& ifs,
     int64_t default_ttl_seconds = kDefaultTtlSeconds) noexcept {
     try {
-        std::ifstream ifs(path, std::ios::in | std::ios::binary);
-        if (!ifs.is_open()) {
-            return BatteryStateFile{};
-        }
         char buf[kMaxStateFileBytes + 2];
         ifs.read(buf, static_cast<std::streamsize>(sizeof(buf)));
+        if (ifs.bad()) {
+            return BatteryStateFile{};
+        }
         const std::streamsize got = ifs.gcount();
         if (got <= 0 || static_cast<size_t>(got) > kMaxStateFileBytes) {
             return BatteryStateFile{};
@@ -552,6 +562,85 @@ inline BatteryStateFile ReadStateFile(
         return ParseBatteryStateJson(
             std::string_view(buf, static_cast<size_t>(got)),
             default_ttl_seconds);
+    } catch (...) {
+        return BatteryStateFile{};
+    }
+}
+
+#if defined(_WIN32)
+inline bool Utf8ToWide(std::string_view utf8, std::wstring& out) noexcept {
+    out.clear();
+    try {
+        if (utf8.empty() || utf8.data() == nullptr) {
+            return false;
+        }
+        if (utf8.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
+            return false;
+        }
+        if (utf8.find('\0') != std::string_view::npos) {
+            return false;
+        }
+        if (!IsValidUtf8(utf8)) {
+            return false;
+        }
+        const int src_len = static_cast<int>(utf8.size());
+        const int needed = ::MultiByteToWideChar(
+            CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), src_len, nullptr, 0);
+        if (needed <= 0) {
+            return false;
+        }
+        std::wstring wide(static_cast<size_t>(needed), L'\0');
+        const int written = ::MultiByteToWideChar(
+            CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), src_len, wide.data(), needed);
+        if (written != needed || wide.empty() || wide.find(L'\0') != std::wstring::npos) {
+            return false;
+        }
+        out = std::move(wide);
+        return true;
+    } catch (...) {
+        out.clear();
+        return false;
+    }
+}
+
+inline BatteryStateFile ReadStateFileWide(
+    const std::wstring& path,
+    int64_t default_ttl_seconds = kDefaultTtlSeconds) noexcept {
+    try {
+        if (path.empty() || path.find(L'\0') != std::wstring::npos) {
+            return BatteryStateFile{};
+        }
+        std::ifstream ifs(path.c_str(), std::ios::in | std::ios::binary);
+        if (!ifs.is_open()) {
+            return BatteryStateFile{};
+        }
+        return ReadStateStream(ifs, default_ttl_seconds);
+    } catch (...) {
+        return BatteryStateFile{};
+    }
+}
+#endif
+
+inline BatteryStateFile ReadStateFile(
+    const std::string& path_utf8,
+    int64_t default_ttl_seconds = kDefaultTtlSeconds) noexcept {
+    try {
+        if (path_utf8.empty() || path_utf8.find('\0') != std::string::npos) {
+            return BatteryStateFile{};
+        }
+#if defined(_WIN32)
+        std::wstring wide_path;
+        if (!Utf8ToWide(path_utf8, wide_path)) {
+            return BatteryStateFile{};
+        }
+        return ReadStateFileWide(wide_path, default_ttl_seconds);
+#else
+        std::ifstream ifs(path_utf8, std::ios::in | std::ios::binary);
+        if (!ifs.is_open()) {
+            return BatteryStateFile{};
+        }
+        return ReadStateStream(ifs, default_ttl_seconds);
+#endif
     } catch (...) {
         return BatteryStateFile{};
     }
@@ -572,7 +661,7 @@ inline EffectiveBatteryState EvaluateBatteryState(
     }
     // 差分とミリ秒換算で符号付き整数の範囲を超えないようにする。
     if (now_epoch_ms < 0 || file.updated_at_epoch_ms < 0 || file.ttl_seconds <= 0 ||
-        file.ttl_seconds > std::numeric_limits<int64_t>::max() / 1000) {
+        file.ttl_seconds > (std::numeric_limits<int64_t>::max)() / 1000) {
         return eff;
     }
     const int64_t age_ms = now_epoch_ms - file.updated_at_epoch_ms;
