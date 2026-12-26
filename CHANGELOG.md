@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #79 CI の検証を維持し、Windows 配布物の自動保存を main への push 時の7日間に限定。手動実行では必要な場合に1日間保存可能。CI keeps all checks and automatically stores Windows artifacts for seven days only on pushes to main. Manual runs can opt in to one day of storage.
+
 - 手首表示と外部ツールへの残量共有を設定画面で区別し、通知する残量の入力例とエラー案内を改善。日英の手順と参考画像を更新。Clarified wrist display, external sharing and alert levels in both languages. Updated setup instructions and screenshots.
 
 - #70 別ドライブの SteamVR 検出と登録・解除失敗時の案内を追加。残量の有効期限を最終取得時刻から計算し、連携無効化・終了後の再表示と破損データによる誤表示を防止。Detect SteamVR on other drives and show recovery steps if registration or removal fails. Expire readings from the last successful fetch and reject late or malformed updates.

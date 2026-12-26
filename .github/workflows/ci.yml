@@ -3,6 +3,12 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      save_artifacts:
+        description: "Windows 配布物を1日間保存 / Save Windows artifacts for 1 day"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -162,8 +168,12 @@ jobs:
             throw "FTBatteryLink Run entry remained after uninstall"
           }
       - uses: actions/upload-artifact@v7
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_dispatch' && inputs.save_artifacts)
         with:
           name: ft-battery-link-windows
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 1 || 7 }}
           path: |
             dist/FT-Battery-Link-Setup.exe
             dist/FT-Battery-Link-Portable.zip
