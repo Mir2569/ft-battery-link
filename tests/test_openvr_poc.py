@@ -165,50 +165,15 @@ def test_reuse_existing_monitor_without_extra_device_fetch(tmp_path: Path) -> No
     assert eff_stop.reason == "inactive:stopped"
 
 
-def _find_windows_vcvars64() -> Path | None:
-    for version in ("18", "2022"):
-        for edition in ("Community", "Professional", "Enterprise", "BuildTools"):
-            cand = Path(
-                rf"C:\Program Files\Microsoft Visual Studio\{version}\{edition}\VC\Auxiliary\Build\vcvars64.bat"
-            )
-            if cand.is_file():
-                return cand
-    vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / (
-        r"Microsoft Visual Studio\Installer\vswhere.exe"
-    )
-    if vswhere.is_file():
-        proc = subprocess.run(
-            [
-                str(vswhere),
-                "-latest",
-                "-products",
-                "*",
-                "-requires",
-                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                "-property",
-                "installationPath",
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        install_dir = (proc.stdout or "").strip()
-        if install_dir:
-            cand = Path(install_dir) / r"VC\Auxiliary\Build\vcvars64.bat"
-            if cand.is_file():
-                return cand
-    return None
-
-
 @pytest.fixture(scope="module")
-def cpp_state_evaluator(tmp_path_factory):
+def cpp_state_evaluator(tmp_path_factory, load_build_module):
     """C++ ドライバーの state_json_parser.h を共有ライブラリへビルドし ctypes で呼び出す。"""
     src_cpp = POC_DIR / "src" / "state_json_c_api.cpp"
     inc_dir = POC_DIR / "src"
     out_dir = tmp_path_factory.mktemp("cpp_state_parser")
 
     if os.name == "nt":
-        vcvars = _find_windows_vcvars64()
+        vcvars = load_build_module()._find_vcvars64()
         if vcvars is None:
             pytest.skip("MSVC (vcvars64.bat) が未導入のため C++ パーサー実行検証をスキップ")
         lib_path = out_dir / "state_json_c_api.dll"

@@ -206,8 +206,8 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
         app.root.update_idletasks()
         app.root.update()
         assert (app.root.winfo_width(), app.root.winfo_height()) == base_size
-        f0 = tkfont.Font(font=app._tab_buttons[0].cget("font"))
-        f1 = tkfont.Font(font=app._tab_buttons[1].cget("font"))
+        f0 = tkfont.Font(root=app.root, font=app._tab_buttons[0].cget("font"))
+        f1 = tkfont.Font(root=app.root, font=app._tab_buttons[1].cget("font"))
         assert f0.cget("size") > f1.cget("size")
         assert app._tab_buttons[0].winfo_reqheight() > app._tab_buttons[1].winfo_reqheight()
 
@@ -215,9 +215,10 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
         app.root.update_idletasks()
         app.root.update()
         assert (app.root.winfo_width(), app.root.winfo_height()) == base_size
-        f0 = tkfont.Font(font=app._tab_buttons[0].cget("font"))
-        f1 = tkfont.Font(font=app._tab_buttons[1].cget("font"))
+        f0 = tkfont.Font(root=app.root, font=app._tab_buttons[0].cget("font"))
+        f1 = tkfont.Font(root=app.root, font=app._tab_buttons[1].cget("font"))
         assert f1.cget("size") > f0.cget("size")
+        del f0, f1
         assert app._tab_buttons[1].winfo_reqheight() > app._tab_buttons[0].winfo_reqheight()
 
         # バックグラウンドポーラーの1秒後上書きレースを防いだ状態で失敗スナップショットを反映
@@ -696,29 +697,32 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n(monkeypatch):
 
 
 
-def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatch):
-    import queue
-    import threading
+def test_gui_save_reenable_at_recovery(monkeypatch, make_app):
+    from ft_battery_link import auto_start
 
-    app = gui.App.__new__(gui.App)
-    app.root = MagicMock()
-    app.settings = config.Settings(language="ja", device_port=8080)
-    app.monitor = MagicMock()
-    app.monitor.settings_notifier = MagicMock()
+    app = make_app(config.Settings(), stop_poller=True)
+    app.host_var.set("")
+    app.auto_start_var.set(False)
+    monkeypatch.setattr(auto_start, "disable", lambda: True)
+
+    app.threshold_var.set("85, 20, 10")
+    app.save()
+    assert app.settings.reenable_at == 86
+
+    app.threshold_var.set("20, 10, 5")
+    app.save()
+    assert app.settings.thresholds == [20, 10, 5]
+    assert app.settings.reenable_at == 25
+
+
+def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatch, make_app):
+    import queue
+
+    app = make_app(config.Settings(language="ja", device_port=8080), ws=MagicMock(connected=True), stop_poller=True)
     app.notifier = MagicMock()
-    app.ws = MagicMock(connected=True)
-    app._snap_lock = threading.Lock()
-    app._notifier_lock = threading.Lock()
     app._snapshot = None
-    app._commands = queue.Queue()
-    app._ui_events = queue.Queue()
-    app._stop = threading.Event()
-    app._tray_ready = threading.Event()
-    app._tray = None
     app._target_pending = False
     app._last_display = 0.0
-    for attr in ("conn_btn", "save_btn", "status_line", "fw_current"):
-        setattr(app, attr, MagicMock())
 
     # 1. _on_ws_status: False で pause、True で resume
     app._on_ws_status(False)
@@ -758,8 +762,8 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     while not app._ui_events.empty():
         app._ui_events.get_nowait()()
     assert app._target_pending is False
-    app.conn_btn.config.assert_called_with(state=tk.NORMAL)
-    app.save_btn.config.assert_called_with(state=tk.NORMAL)
+    assert str(app.conn_btn.cget("state")) == str(tk.NORMAL)
+    assert str(app.save_btn.cget("state")) == str(tk.NORMAL)
 
     app.ws.send_notification.reset_mock()
     app.ws.send_notification.side_effect = None
@@ -767,9 +771,9 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     # 3. test_notification: 描画時点の言語で status_line を更新する
     app._ui_events = queue.Queue()
     app.test_notification()
-    app.settings.language = "en"
+    app.settings = config.Settings(language="en", device_port=8080)
     app._ui_events.get(timeout=2)()
-    app.status_line.config.assert_called_with(text=t("en", "xsoverlay_running"))
+    assert app.status_line.cget("text") == t("en", "xsoverlay_running")
 
     # 4. open_settings: LAN IP は http://ip:port/ を開き、_target_pending や失敗時は拒否/警告
     launched: list[str] = []
@@ -789,29 +793,30 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     assert app._status_key == "settings_no_verified"
 
     # 5. save(): host_error と write_error 分岐
-    app.threshold_var = MagicMock()
-    app.threshold_var.get.return_value = "20, 10, 5"
-    app.host_var = MagicMock()
-    app.host_var.get.return_value = "http://user:pass@192.168.0.7"
+    app.threshold_var.set("20, 10, 5")
+    app.host_var.set("http://user:pass@192.168.0.7")
     app.save()
     assert app._status_key == "host_error"
 
-    app.host_var.get.return_value = "192.168.0.7"
-    app.auto_start_var = MagicMock()
-    app.auto_start_var.get.return_value = False
+    app.host_var.set("192.168.0.7")
+    app.auto_start_var.set(False)
     monkeypatch.setattr(gui, "save_settings", MagicMock(side_effect=OSError("disk full")))
     app.save()
     assert app._status_key == "write_error"
 
     # 6. _hide_to_tray(): _tray_ready 未完了時はリトライし、トレイ不可時は root.quit()
+    after_spy = MagicMock()
+    quit_spy = MagicMock()
+    monkeypatch.setattr(app.root, "after", after_spy)
+    monkeypatch.setattr(app.root, "quit", quit_spy)
     app._tray = MagicMock(visible=False)
     app._tray_ready.clear()
     app._hide_to_tray()
-    app.root.after.assert_called_with(100, app._hide_to_tray)
+    after_spy.assert_called_with(100, app._hide_to_tray)
 
     app._tray = None
     app._hide_to_tray()
-    app.root.quit.assert_called_once()
+    quit_spy.assert_called_once()
 
 
 def test_shutdown_idempotent_stops_tray_and_shares_notifier_lock(monkeypatch):
@@ -887,9 +892,7 @@ def test_shutdown_idempotent_stops_tray_and_shares_notifier_lock(monkeypatch):
         gc.collect()
 
 
-def test_poller_rollback_on_send_exception_stop_command_and_shutdown_resilience(monkeypatch):
-    import queue
-    import threading
+def test_poller_rollback_on_send_exception_stop_command_and_shutdown_resilience(monkeypatch, make_app):
     from ft_battery_link.engine import BatterySnapshot, STATE_OK
 
     # 1. _PollerCommand の不正 kind / callback 欠落を拒否
@@ -900,22 +903,10 @@ def test_poller_rollback_on_send_exception_stop_command_and_shutdown_resilience(
 
     # 2. ws.send_notification 例外時も rollback / cancel_alert が必ず呼ばれ、
     #    _PollerCommand("stop") 単独でループが終了する
-    app = gui.App.__new__(gui.App)
-    app.root = MagicMock()
-    app.settings = config.Settings(language="ja")
-    app.monitor = MagicMock()
-    app.monitor.settings_notifier = MagicMock()
+    app = make_app(config.Settings(language="ja"), stop_poller=True)
     app.notifier = MagicMock()
-    app.ws = MagicMock()
     app.ws.send_notification.side_effect = RuntimeError("ws boom")
-    app._snap_lock = threading.Lock()
-    app._notifier_lock = threading.RLock()
-    app._requested_generation = 0
-    app._applied_generation = 0
     app._snapshot = None
-    app._commands = queue.Queue()
-    app._ui_events = queue.Queue()
-    app._stop = threading.Event()
     app.monitor.tick.return_value = BatterySnapshot(
         soc=10, version="1.0.5", last_success=1.0, state=STATE_OK,
         notification_level=10, settings_alert=True,
@@ -940,7 +931,15 @@ def test_poller_rollback_on_send_exception_stop_command_and_shutdown_resilience(
     monkeypatch.setattr(gui, "close_activate_signal", MagicMock(side_effect=RuntimeError("sig boom")))
     fake_tray = MagicMock()
     app._tray = fake_tray
+    withdraw_spy = MagicMock()
+    destroy_spy = MagicMock()
+    real_destroy = app.root.destroy
+    monkeypatch.setattr(app.root, "withdraw", withdraw_spy)
+    monkeypatch.setattr(app.root, "destroy", destroy_spy)
     app._shutdown(withdraw_root=True)
     fake_tray.stop.assert_called_once()
-    app.root.withdraw.assert_called_once()
-    app.root.destroy.assert_called_once()
+    withdraw_spy.assert_called_once()
+    destroy_spy.assert_called_once()
+    # teardown 用に実 destroy を実行できるよう復元
+    monkeypatch.setattr(app.root, "destroy", real_destroy)
+    app._shutdown_done = False
