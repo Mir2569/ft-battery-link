@@ -16,7 +16,7 @@ import threading
 import time
 import webbrowser
 from dataclasses import asdict, dataclass, replace
-from typing import Callable, Sequence
+from typing import Callable, Literal, Sequence
 
 import tkinter as tk
 from tkinter import font as tkfont
@@ -53,8 +53,14 @@ _POLL_TIMEOUT = object()
 class _PollerCommand:
     """ポーラーへ渡す型付きコマンド。既存テスト互換のため callable としても呼べる。"""
 
-    kind: str
+    kind: Literal["apply_settings", "test", "stop"]
     callback: Callable[[], None] | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in ("apply_settings", "test", "stop"):
+            raise ValueError(f"unknown poller command kind: {self.kind!r}")
+        if self.kind == "apply_settings" and not callable(self.callback):
+            raise ValueError("apply_settings command requires a callable callback")
 
     def __call__(self) -> None:
         if self.callback is not None:
@@ -1690,13 +1696,18 @@ class App:
                 command = _POLL_TIMEOUT
             if self._stop.is_set():
                 break
-            is_stop = command is None or (isinstance(command, _PollerCommand) and command.kind == "stop")
-            if is_stop:
+            if isinstance(command, _PollerCommand) and command.kind == "stop":
+                break
+            if command is None:
                 if self._stop.is_set():
                     break
                 continue
             is_apply = isinstance(command, _PollerCommand) and command.kind == "apply_settings"
             is_legacy_callable = (not isinstance(command, _PollerCommand)) and callable(command)
+            is_test = (command == "test") or (isinstance(command, _PollerCommand) and command.kind == "test")
+            is_timeout = command is _POLL_TIMEOUT
+            if not (is_timeout or is_test or is_apply or is_legacy_callable):
+                continue
             if is_apply:
                 command()
                 if self._stop.is_set():
@@ -1705,7 +1716,7 @@ class App:
                 command()
                 if self._stop.is_set():
                     break
-            testing = (command == "test") or (isinstance(command, _PollerCommand) and command.kind == "test")
+            testing = is_test
             snap = self.monitor.test_fetch_now() if testing else self.monitor.tick()
             if self._stop.is_set():
                 break
@@ -1728,26 +1739,42 @@ class App:
                 with self._notifier_lock:
                     notifier_ref = self.notifier
                 lang = self.settings.language
-                ok = self.ws.send_notification(
-                    t(lang, "notify_battery_low", level=snap.notification_level)
-                )
-                # 送信成功時のみ fired 確定。失敗（切断重なり）は未送信扱いで再提示
-                with self._notifier_lock:
-                    if notifier_ref is not None and notifier_ref is self.notifier:
-                        if ok:
-                            notifier_ref.confirm()
-                        else:
-                            notifier_ref.rollback()
+                ok = False
+                try:
+                    ok = bool(
+                        self.ws.send_notification(
+                            t(lang, "notify_battery_low", level=snap.notification_level)
+                        )
+                    )
+                except Exception:
+                    ok = False
+                finally:
+                    # 送信成功時のみ fired 確定。失敗・例外時は未送信扱いで再提示
+                    with self._notifier_lock:
+                        if notifier_ref is not None and notifier_ref is self.notifier:
+                            if ok:
+                                notifier_ref.confirm()
+                            else:
+                                notifier_ref.rollback()
             if snap.settings_alert:  # FW更新+設定名空/変更は1回だけ復旧案内（⑤）
                 with self._notifier_lock:
                     sn_ref = self.monitor.settings_notifier
-                ok = self.ws.send_notification(t(self.settings.language, "notify_settings_name_changed"))
-                with self._notifier_lock:
-                    if sn_ref is not None and sn_ref is self.monitor.settings_notifier:
-                        if ok:
-                            sn_ref.confirm_alert()
-                        else:
-                            sn_ref.cancel_alert()
+                ok = False
+                try:
+                    ok = bool(
+                        self.ws.send_notification(
+                            t(self.settings.language, "notify_settings_name_changed")
+                        )
+                    )
+                except Exception:
+                    ok = False
+                finally:
+                    with self._notifier_lock:
+                        if sn_ref is not None and sn_ref is self.monitor.settings_notifier:
+                            if ok:
+                                sn_ref.confirm_alert()
+                            else:
+                                sn_ref.cancel_alert()
 
     def _target_applied(self, generation):
         with self._snap_lock:
@@ -2171,11 +2198,20 @@ class App:
         stop = getattr(self, "_stop", None)
         if stop is not None:
             stop.set()
-        self._close_openvr_bridge()
+        try:
+            self._close_openvr_bridge()
+        except Exception:
+            pass
         commands = getattr(self, "_commands", None)
         if commands is not None:
-            commands.put(_PollerCommand("stop"))
-        close_activate_signal()
+            try:
+                commands.put(_PollerCommand("stop"))
+            except Exception:
+                pass
+        try:
+            close_activate_signal()
+        except Exception:
+            pass
 
         root = getattr(self, "root", None)
         for timer_attr in ("_ui_tick_id", "_scroll_idle_id"):
@@ -2189,18 +2225,43 @@ class App:
 
         poller = getattr(self, "_poller_thread", None)
         if poller is not None and poller.is_alive() and poller is not threading.current_thread():
-            poller.join(timeout=1.0)
+            try:
+                poller.join(timeout=1.0)
+            except Exception:
+                pass
 
         active_tray = tray if tray is not None else getattr(self, "_tray", None)
         self._tray = None
         if active_tray is not None:
             try:
                 active_tray.stop()
-            except (OSError, RuntimeError):
+            except Exception:
                 pass
 
         self._window_icon_photo = None
         self._header_icon_photo = None
+        monitor = getattr(self, "monitor", None)
+        if monitor is not None and getattr(monitor, "on_target_change", None) == getattr(self, "_auto_target_changed", None):
+            try:
+                monitor.on_target_change = None
+            except Exception:
+                pass
+        ws = getattr(self, "ws", None)
+        if ws is not None and getattr(ws, "on_status", None) == getattr(self, "_on_ws_status", None):
+            try:
+                ws.on_status = None
+            except Exception:
+                pass
+        for var_attr in (
+            "threshold_var",
+            "host_var",
+            "auto_start_var",
+            "auto_start_minimized_var",
+            "openvr_var",
+            "theme_var",
+        ):
+            if hasattr(self, var_attr):
+                setattr(self, var_attr, None)
         if root is not None:
             if withdraw_root:
                 try:
