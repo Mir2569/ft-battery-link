@@ -11,10 +11,10 @@ flowchart TD
     A["手動設定"] --> D["接続先を選択"]
     B["Baballonia 設定"] --> D
     C["検証済みIP"] --> D
-    D --> E["NareFace から取得"] --> F["残量・FW版・設定名を検証"]
+    D --> E["NareFace<br/>から取得"] --> F["残量・FW版・<br/>設定名を検証"]
     F --> G["画面とトレイ"]
-    F --> H["ローカル状態ファイル"] --> I["同梱 OpenVR ドライバー"] --> J["SteamVR"] --> K["XSOverlay 手首の電池一覧"]
-    F --> L["残量の閾値判定"] --> M["公式 WebSocket"] --> N["XSOverlay 低残量通知"]
+    F --> H["ローカル<br/>状態ファイル"] --> I["同梱 OpenVR<br/>ドライバー"] --> J["SteamVR"] --> K["XSOverlay<br/>手首の電池一覧"]
+    F --> L["残量の閾値判定"] --> M["公式 WebSocket"] --> N["XSOverlay<br/>低残量通知"]
 ```
 
 | 構成要素 | 役割 | 主な実装ファイル |
