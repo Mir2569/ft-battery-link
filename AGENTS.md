@@ -29,6 +29,7 @@
 3. **PR** は既定ブランチをマージ先にし、変更内容と検証結果を書く。解決する Issue ごとに、本文に `Closes #123` のように実際の番号を指定する。部分対応や関連資料のみの Issue は `Refs #456` として区別する。
 4. **PR 作成後**に `gh pr view <PR番号> --json baseRefName,closingIssuesReferences` などでマージ先とクローズ対象の過不足を確認する。紐付けが違えば本文、手動リンク、コミットメッセージを調べ、原因に応じて修正・再確認する。履歴の書き換えは無断で行わない。PR 作成時点では Issue を閉じない。
 5. **マージ後**に `gh issue view <Issue番号> --json state,stateReason` などで完了を確認する。開いたままならマージ先、本文、リポジトリの自動クローズ設定を確認し、未解決の状態を報告する。PR 作成までの依頼ではマージせず、紐付けの確認結果を報告する。
+6. **マージまで依頼された場合**は、マージ成立を確認してからローカルを既定ブランチに戻し、origin と fast-forward のみで同期する。[マージ後の整理](docs/ai/development.md#マージ後の整理)に従い、当該 PR の作業ブランチだけをリモートとローカルの両方から削除する。作業中の変更や追加コミットは保護し、最終的な同期状態と削除結果、残した場合は理由を報告する。
 
 [GitHub のリンク方法](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue)・[自動クローズ設定](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/managing-auto-closing-issues)
 
