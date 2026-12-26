@@ -1,17 +1,14 @@
-"""SteamVR (OpenVR) 仮想バッテリードライバー向け状態ブリッジおよび登録管理。
+"""SteamVR (OpenVR) 仮想バッテリードライバー向け状態ブリッジおよび登録状態確認。
 
 - 既存の BatteryMonitor / BatterySnapshot が取得済みの残量だけをローカル JSON 状態ファイル
   （既定: %LOCALAPPDATA%/FTBatteryLink/openvr_battery_state.json）へアトミックに書き出す。
 - 本モジュール自身は機器への通信・/ota アクセス・外部ネットワーク通信を一切行わない。
-- ドライバーの登録・解除は SteamVR 公式の vrpathreg.exe（adddriver / removedriver）を使用する。
+- openvrpaths.vrpath の読み取り専用チェックで登録状態のみ確認する（登録・解除はインストーラーが実施）。
 """
 from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -37,8 +34,6 @@ BRIDGE_STATUS_OK = "ok"
 BRIDGE_STATUS_UNSET = "unset"
 BRIDGE_STATUS_EXPIRED = "expired"
 BRIDGE_STATUS_STOPPED = "stopped"
-
-_CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 
 def default_state_file_path() -> Path:
@@ -208,22 +203,6 @@ class OpenVRBatteryBridge:
             return payload
 
 
-def find_bundled_driver_dir() -> Path | None:
-    """同梱された OpenVR ドライバーフォルダ (driver/ftbatterylink) を探す。"""
-    candidates: list[Path] = []
-    if getattr(sys, "frozen", False):
-        candidates.append(Path(sys.executable).resolve().parent / "driver" / DRIVER_NAME)
-    repo_root = Path(__file__).resolve().parents[2]
-    candidates.append(repo_root / "dist" / "driver" / DRIVER_NAME)
-    candidates.append(repo_root / "poc" / "openvr_driver" / "driver_package")
-    for cand in candidates:
-        if (cand / "driver.vrdrivermanifest").is_file() and (
-            cand / "bin" / "win64" / f"driver_{DRIVER_NAME}.dll"
-        ).is_file():
-            return cand
-    return None
-
-
 def openvrpaths_file() -> Path:
     base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
     return Path(base) / "openvr" / "openvrpaths.vrpath"
@@ -238,28 +217,6 @@ def _load_json_object(path: Path) -> dict | None:
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
-
-
-def find_vrpathreg() -> Path | None:
-    """SteamVR 公式の vrpathreg.exe を探す。"""
-    candidates: list[Path] = []
-    data = _load_json_object(openvrpaths_file())
-    if data is not None:
-        runtimes = data.get("runtime")
-        if isinstance(runtimes, list):
-            for runtime_dir in runtimes:
-                if isinstance(runtime_dir, str) and runtime_dir:
-                    candidates.append(Path(runtime_dir) / "bin" / "win64" / "vrpathreg.exe")
-    candidates.extend(
-        [
-            Path(r"C:\Program Files (x86)\Steam\steamapps\common\SteamVR\bin\win64\vrpathreg.exe"),
-            Path(r"C:\Program Files\Steam\steamapps\common\SteamVR\bin\win64\vrpathreg.exe"),
-        ]
-    )
-    for cand in candidates:
-        if cand.is_file():
-            return cand
-    return None
 
 
 def is_driver_registered(driver_name: str = DRIVER_NAME) -> bool:
@@ -285,108 +242,3 @@ def is_driver_registered(driver_name: str = DRIVER_NAME) -> bool:
         except (OSError, ValueError):
             continue
     return False
-
-
-def register_driver(driver_dir: Path, vrpathreg: Path | None = None) -> tuple[bool, str]:
-    """vrpathreg.exe adddriver で SteamVR へドライバーを登録する。"""
-    exe = vrpathreg or find_vrpathreg()
-    if exe is None:
-        return False, "SteamVR (vrpathreg.exe) が見つかりません"
-    try:
-        proc = subprocess.run(
-            [str(exe), "adddriver", str(driver_dir.resolve())],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            creationflags=_CREATE_NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return False, str(exc)
-    if proc.returncode == 0:
-        return True, (proc.stdout or "").strip()
-    return False, (proc.stderr or proc.stdout or f"exit={proc.returncode}").strip()
-
-
-def unregister_driver(driver_dir: Path, vrpathreg: Path | None = None) -> tuple[bool, str]:
-    """vrpathreg.exe removedriver で SteamVR からドライバー登録を解除する。"""
-    exe = vrpathreg or find_vrpathreg()
-    if exe is None:
-        return False, "SteamVR (vrpathreg.exe) が見つかりません"
-    try:
-        proc = subprocess.run(
-            [str(exe), "removedriver", str(driver_dir.resolve())],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            creationflags=_CREATE_NO_WINDOW,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return False, str(exc)
-    if proc.returncode == 0:
-        return True, (proc.stdout or "").strip()
-    return False, (proc.stderr or proc.stdout or f"exit={proc.returncode}").strip()
-
-
-def find_steamvr_settings() -> Path | None:
-    """steamvr.vrsettings のパスを探す。"""
-    candidates: list[Path] = []
-    data = _load_json_object(openvrpaths_file())
-    if data is not None:
-        configs = data.get("config")
-        if isinstance(configs, list):
-            for cfg_dir in configs:
-                if isinstance(cfg_dir, str) and cfg_dir:
-                    candidates.append(Path(cfg_dir) / "steamvr.vrsettings")
-    candidates.extend(
-        [
-            Path(r"C:\Program Files (x86)\Steam\config\steamvr.vrsettings"),
-            Path(r"C:\Program Files\Steam\config\steamvr.vrsettings"),
-        ]
-    )
-    for cand in candidates:
-        if cand.is_file():
-            return cand
-    return None
-
-
-def ensure_activate_multiple_drivers(settings_file: Path | None = None) -> tuple[bool, bool]:
-    """steamvr.vrsettings の activateMultipleDrivers を確認し、未設定ならバックアップ付きで true にする。
-
-    Returns:
-        (success, changed): 成功可否と実際に書き換えたかどうか。
-    """
-    path = settings_file or find_steamvr_settings()
-    if path is None or not path.is_file():
-        return False, False
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return False, False
-    if not isinstance(data, dict):
-        return False, False
-    steamvr = data.get("steamvr")
-    if isinstance(steamvr, dict) and steamvr.get("activateMultipleDrivers") is True:
-        return True, False
-    if not isinstance(steamvr, dict):
-        steamvr = {}
-        data["steamvr"] = steamvr
-    steamvr["activateMultipleDrivers"] = True
-    try:
-        backup = path.with_suffix(path.suffix + ".ftbatterylink.bak")
-        if not backup.exists():
-            shutil.copy2(path, backup)
-        text = json.dumps(data, ensure_ascii=False, indent=3)
-        fd, tmp_name = tempfile.mkstemp(prefix=".steamvr_settings_", suffix=".tmp", dir=str(path.parent))
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fp:
-                fp.write(text)
-            os.replace(tmp_name, path)
-        except BaseException:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-            raise
-        return True, True
-    except OSError:
-        return False, False
