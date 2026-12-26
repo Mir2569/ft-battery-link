@@ -442,6 +442,8 @@ def test_driver_cpp_uses_wide_paths_and_steady_clock() -> None:
     assert "ReadStateFileWide" in src
     assert "Utf8ToWide" in src
     assert "has_invalid_custom_path" in src
+    assert "has_embedded_nul" in src
+    assert "VRSettingsError_UnsetSettingHasNoDefault" in src
     assert "steady_clock" in src
     assert "NowSteadyMs()" in src
 
