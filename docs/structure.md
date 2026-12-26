@@ -28,21 +28,20 @@ flowchart TD
 
 ### 起動・設定と補助機能
 
-- `src/ft_battery_link/__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジの接続）
-- `src/ft_battery_link/config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
+- `__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジの接続）
+- `config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
 - `state.py`: 検証済み最終IPのローカルのみ記憶（`state.json`。外部送信しない）
 - `version.py`: 版番号の解析・比較用ユーティリティ。GUIでの最新版判定には使用しません
 - `notify.py`: FW更新後の設定名変更/空名の1回通知
-- `openvr_bridge.py`: 同梱 SteamVR（OpenVR）仮想バッテリードライバー向けのアトミック JSON 状態出力（`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`、機器への追加通信なし）および `vrpathreg.exe` 登録補助
+- `openvr_bridge.py`: 同梱 SteamVR（OpenVR）仮想バッテリードライバー向けのアトミック JSON 状態出力（`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`、機器への追加通信なし）および `openvrpaths.vrpath` の読み取り専用登録状態確認
 - `gui.py`: 日英GUI（システム連動/ダーク/ライトテーマ・カスタム残量ゲージ・タブ切替）・トレイ常駐（任意）・本体設定画面、公式Discord、更新ガイドを開くボタン
 - `icons.py`: オリジナルアイコン生成（汎用「顔＋バッテリー」のウィンドウ/EXE用ICO・PNG、残量連動トレイアイコン）
 - `assets/`: 自作アプリアイコン（`app_icon.ico` / `app_icon.png`）
 - `i18n.py`: 日英文字列表（公開文書にローカル情報を含めない）
 - `single_instance.py`: 多重起動防止と再起動時の既存ウィンドウ復元（Windows named mutex / named event）
 - `auto_start.py`: 起動時に HKCU Run の登録先・最小化オプション（`--minimized`）を確認し、設定保存時に自動起動を登録・解除
-- `patch_guard.py`: バックアップ・ハッシュ照合復元・未知版停止の基盤（パッチ適用自体は保留。現環境に適用しない）
-- `run.py` / `ft-battery-link.spec` / `scripts/generate_icons.py`: PyInstaller EXE 入口・ビルド定義（バイトコード出力抑止と外部 `lib/pystray` 読み込み）・アイコン生成スクリプト
+- `run.py` / `ft-battery-link.spec` / `scripts/generate_icons.py` / `scripts/notice.ja.txt` / `scripts/notice.en.txt`: PyInstaller EXE 入口・ビルド定義（バイトコード出力抑止と外部 `lib/pystray` 読み込み）・アイコン生成スクリプト・インストーラー用日英お知らせ文面
 - `poc/openvr_driver/`: 同梱 SteamVR 仮想バッテリードライバー（`src/driver_ftbatterylink.cpp`, `driver_package/`, 自作「FT」アイコンおよび不可視レンダーモデル生成 `generate_poc_icons.py`）。`scripts/build.py` が `driver/ftbatterylink` としてビルド・パッケージ化
 
 ## 開発・ビルド

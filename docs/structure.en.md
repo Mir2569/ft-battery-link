@@ -28,21 +28,20 @@ flowchart TD
 
 ### Startup, settings and supporting files
 
-- `src/ft_battery_link/__main__.py`: application entrypoint (single-instance guard, engine/notifier/GUI/OpenVR battery bridge wiring)
-- `src/ft_battery_link/config.py`: settings save/load (`%APPDATA%\FTBatteryLink`; no secrets)
+- `__main__.py`: application entrypoint (single-instance guard, engine/notifier/GUI/OpenVR battery bridge wiring)
+- `config.py`: settings save/load (`%APPDATA%\FTBatteryLink`; no secrets)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
 - `state.py`: verified last IP remembered locally only (`state.json`; never sent externally)
 - `version.py`: version parsing and comparison utilities. The GUI does not check for firmware updates
 - `notify.py`: one-time notice for empty/changed settings name after FW update
-- `openvr_bridge.py`: atomic local JSON state bridge (`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`, zero extra device traffic) and `vrpathreg.exe` registration helpers for the bundled SteamVR (OpenVR) virtual battery driver
+- `openvr_bridge.py`: atomic local JSON state bridge (`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`, zero extra device traffic) and read-only `openvrpaths.vrpath` registration check for the bundled SteamVR (OpenVR) virtual battery driver
 - `gui.py`: JA/EN GUI (system/dark/light themes, custom battery gauge, tabbed layout), optional tray residency, buttons for device settings, the official Discord and the update guide
 - `icons.py`: original icon renderer (generic face+battery multi-size ICO/PNG app icon and dynamic battery tray icon)
 - `assets/`: original application icon assets (`app_icon.ico` / `app_icon.png`)
 - `i18n.py`: JA/EN string table (public docs contain no local work info)
 - `single_instance.py`: single-instance guard and existing-window activation signal (Windows named mutex / named event)
 - `auto_start.py`: checks the current EXE and `--minimized` option against HKCU Run and manages registration on save.
-- `patch_guard.py`: backup / hash-verified restore / unknown-version stop foundation (patching itself held; applies nothing to the current environment)
-- `run.py` / `ft-battery-link.spec` / `scripts/generate_icons.py`: PyInstaller EXE launcher, build spec (disables bytecode emission and loads external `lib/pystray`), and icon generator script
+- `run.py` / `ft-battery-link.spec` / `scripts/generate_icons.py` / `scripts/notice.ja.txt` / `scripts/notice.en.txt`: PyInstaller EXE launcher, build spec (disables bytecode emission and loads external `lib/pystray`), icon generator script, and JA/EN installer notice texts
 - `poc/openvr_driver/`: bundled SteamVR virtual battery driver (`src/driver_ftbatterylink.cpp`, `driver_package/`, and original "FT" icon + invisible render-model generator `generate_poc_icons.py`), compiled and packaged into `driver/ftbatterylink` by `scripts/build.py`
 
 ## Development / Build

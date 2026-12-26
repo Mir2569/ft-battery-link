@@ -25,9 +25,6 @@ APP_DIR_NAME = "FTBatteryLink"
 # XSOverlay 公式 WebSocket（2026-12-17 確認: overview ページ）
 DEFAULT_XSOVERLAY_WS_URL = "ws://localhost:42070/?client=FTBatteryLink"
 
-# 手首の電池一覧へのカスタム追加は公式APIで確認できていないため既定無効（保留）
-WRIST_BATTERY_API_AVAILABLE = False
-
 VALID_THEMES = ("system", "dark", "light")
 
 
@@ -74,7 +71,6 @@ class Settings:
     display_interval_seconds: int = 15
     expire_seconds: int = 75
     xsoverlay_ws_url: str = DEFAULT_XSOVERLAY_WS_URL
-    wrist_battery_display: bool = False  # 公式API未確認のため保留
     auto_start: bool = False  # 任意の自動起動（ユーザーが明示的にONにしたときのみHKCU実行）
     auto_start_minimized: bool = False  # 自動起動時に最小化状態（タスクトレイのみ）で起動
     openvr_driver_enabled: bool = True  # SteamVR (OpenVR) 仮想バッテリー連携（既定ON）
@@ -97,7 +93,6 @@ class Settings:
                 s[key] = getattr(d, key)
         for key in (
             "use_baballonia_detection",
-            "wrist_battery_display",
             "auto_start",
             "auto_start_minimized",
             "openvr_driver_enabled",

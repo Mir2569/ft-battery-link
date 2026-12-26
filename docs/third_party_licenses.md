@@ -18,6 +18,8 @@
 `websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`)。
 Dependabot / Renovate 等で依存バージョンを更新する際は、`importlib.metadata` と同梱ライセンス文書を再確認する。
 
+> 脆弱性メモ（2026-12-27 確認）: `Pillow 13.0.0` には `CVE-2026-137940`（`GHSA-rr9w-vmjp-9cg9`、`ImageMath` の整数除算・剰余処理によるハードウェア例外、修正版未公開）が報告されている。本アプリは自作アイコン描画にのみ Pillow を使用し `ImageMath` を利用しないため影響経路はなく、さらに多層防御として `ft-battery-link.spec` で `PIL.ImageMath` と `PIL._imagingmath` を配布物から除外している。修正版公開後に更新を検討する。
+
 ## ライブラリの交換 / Library replacement
 
 インストール先とZIPの LICENSE はアプリ本体用。licenses/ に上記 Python 4 パッケージ・OpenVR SDK・PyInstaller の配布元の条文を収録する。pystray の GPLv3・LGPLv3 は licenses/pystray/ の COPYING・COPYING.LGPL を参照。アプリを終了し、lib/pystray を互換性のある変更版に交換して再起動できる。変更とそのデバッグのためのリバースエンジニアリングを妨げない。
@@ -68,6 +70,8 @@ Bundled and redistributed components of this application and their respective li
 License metadata is verified against installed packages from pinned requirements (`requirements.txt` / `requirements-dev.txt`, checked via `importlib.metadata` on 2026-12-18):
 `websockets==17.4` (`BSD-3-Clause`) / `pystray==0.19.5` (`LGPLv3`) / `pillow==13.0.0` (`MIT-CMU`) / `six==1.17.0` (`MIT`) / `pyinstaller==6.22.3` (`GPLv2-or-later with a special exception`).
 When updating dependencies via Dependabot or Renovate, re-verify `importlib.metadata` and the bundled license texts.
+
+> Security note (checked 2026-12-27): `Pillow 13.0.0` is affected by `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`, hardware exception on integer division/modulo in `ImageMath`, no patched release published yet). This app uses Pillow only to render its own icons and never uses `ImageMath`; as defense-in-depth, `ft-battery-link.spec` excludes `PIL.ImageMath` and `PIL._imagingmath` from bundled builds. Upgrade once a patched release is published.
 
 ## Library replacement
 
