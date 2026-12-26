@@ -1,4 +1,3 @@
-import importlib.util
 import sys
 import zipfile
 from pathlib import Path
@@ -93,10 +92,8 @@ def test_registration_follows_only_current_exe(monkeypatch):
     assert not auto_start.disable()
 
 
-def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("build", ROOT / "scripts/build.py")
-    build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build)
+def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch, load_build_module):
+    build = load_build_module()
     monkeypatch.setattr(build, "DIST", tmp_path)
     portable = tmp_path / "FT-Battery-Link-Portable.zip"
     (tmp_path / "unrelated.txt").write_bytes(b"private")
@@ -201,10 +198,8 @@ def test_ci_sha_pins_upx_disabled_and_localappdata_cleanup_contracts():
     assert all(sha_pin_re.fullmatch(ref) for ref in uses_refs), uses_refs
 
 
-def test_build_portable_is_atomic_on_error(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("build", ROOT / "scripts/build.py")
-    build = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build)
+def test_build_portable_is_atomic_on_error(tmp_path, monkeypatch, load_build_module):
+    build = load_build_module()
     monkeypatch.setattr(build, "DIST", tmp_path)
     (tmp_path / "ft-battery-link.exe").write_bytes(b"exe")
     monkeypatch.setattr(build.subprocess, "run", lambda *a, **k: None)
