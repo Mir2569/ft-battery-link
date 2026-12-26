@@ -263,7 +263,7 @@ def find_vrpathreg() -> Path | None:
 
 
 def is_driver_registered(driver_name: str = DRIVER_NAME) -> bool:
-    """openvrpaths.vrpath に指定ドライバーが登録されているかを確認する。"""
+    """openvrpaths.vrpath に指定ドライバーが登録され、実体ファイルも存在するか確認する。"""
     data = _load_json_object(openvrpaths_file())
     if data is None:
         return False
@@ -272,8 +272,18 @@ def is_driver_registered(driver_name: str = DRIVER_NAME) -> bool:
         return False
     target = driver_name.lower()
     for entry in drivers:
-        if isinstance(entry, str) and Path(entry).name.lower() == target:
-            return True
+        if not isinstance(entry, str) or not entry.strip():
+            continue
+        try:
+            driver_dir = Path(os.path.normpath(entry.strip()))
+            if driver_dir.name.lower() != target:
+                continue
+            if (driver_dir / "driver.vrdrivermanifest").is_file() and (
+                driver_dir / "bin" / "win64" / f"driver_{target}.dll"
+            ).is_file():
+                return True
+        except (OSError, ValueError):
+            continue
     return False
 
 

@@ -4,6 +4,10 @@
 
 - #88 GitHub Actions の外部アクションをフルコミット SHA に固定し、PyInstaller ビルドで `upx=False` を明示。アンインストール時に空の `%LOCALAPPDATA%\FTBatteryLink` ディレクトリも削除するよう改善。Pinned GitHub Actions to full commit SHAs, explicitly set `upx=False` in PyInstaller spec, and removed the empty `%LOCALAPPDATA%\FTBatteryLink` directory on uninstall.
 
+- #63 通知状態機械（`ThresholdNotifier` / `SettingsNameNotifier`）の排他ロック境界を `BatteryMonitor` と `App` で統一し、設定変更の不変置換・世代管理と `_target_pending` のロック保護・型付きポーラーコマンド・冪等なシャットダウン処理統合・`SingleInstanceGuard` コンテキスト管理を導入。Unified notification state-machine locking between `BatteryMonitor` and `App`, switched GUI language/theme updates to immutable `Settings` replacement, synchronized generation/pending flags under `_snap_lock`, introduced typed poller commands and an idempotent shutdown routine, and added `SingleInstanceGuard`.
+
+- #86 SteamVR 仮想バッテリードライバーで日本語・CP932 外 Unicode パスの状態ファイルを読めるよう UTF-16 経路に対応し、登録遅延・ポーリング周期に単調増加クロック（`steady_clock`）を使用。`is_driver_registered()` でマニフェストと DLL の実在を確認するよう改善。Fixed OpenVR driver state file loading for non-ASCII/Unicode paths on Windows using UTF-16 APIs, switched registration delay and polling intervals to `steady_clock`, and checked manifest and DLL existence in `is_driver_registered()`.
+
 - #72 外部ツール向けのローカルHTTPサーバーを廃止しました。外部ツールや自作ウィジェットは `/ft` と `/icon.png` から残量やアイコンを取得できなくなります。手首表示と低残量通知は引き続き使えます。 The local HTTP server has been removed. External tools and custom widgets can no longer get battery levels or icons from `/ft` and `/icon.png`. Wrist display and low battery alerts still work.
 
 - #73 接続先の変更時に旧機器の残量が手首に再表示される問題を修正。Discard late battery readings after manual or automatic target changes.

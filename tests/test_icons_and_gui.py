@@ -812,3 +812,135 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     app._tray = None
     app._hide_to_tray()
     app.root.quit.assert_called_once()
+
+
+def test_shutdown_idempotent_stops_tray_and_shares_notifier_lock(monkeypatch):
+    import threading
+    from ft_battery_link.engine import BatteryMonitor
+    from ft_battery_link.notify import SettingsNameNotifier, ThresholdNotifier
+
+    notifier = ThresholdNotifier((20, 10, 5), 25)
+    sn = SettingsNameNotifier()
+    monitor = BatteryMonitor(
+        host="192.0.2.10",
+        fetch_fn=lambda *_: b"<script>window.__SOC=15;window.__VER='1.0.5';http://nareface</script>",
+        notifier=notifier,
+        settings_notifier=sn,
+    )
+    ws = MagicMock(connected=True)
+
+    try:
+        app = gui.App(config.Settings(language="ja"), monitor, ws)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    try:
+        app.root.withdraw()
+        # 1. BatteryMonitor と App が同一の notifier_lock を共有していること
+        assert app._notifier_lock is monitor.notifier_lock
+
+        # 2. 並行して on_sample / pause / resume / confirm / rollback を呼んでも破綻しないこと
+        errors: list[Exception] = []
+
+        def toggle_ws() -> None:
+            try:
+                for i in range(50):
+                    app._on_ws_status(i % 2 == 0)
+            except Exception as exc:
+                errors.append(exc)
+
+        def sample_and_confirm() -> None:
+            try:
+                for _ in range(50):
+                    snap = monitor.test_fetch_now()
+                    with app._notifier_lock:
+                        if snap.notification_level is not None:
+                            app.notifier.rollback()
+            except Exception as exc:
+                errors.append(exc)
+
+        t1 = threading.Thread(target=toggle_ws)
+        t2 = threading.Thread(target=sample_and_confirm)
+        t1.start()
+        t2.start()
+        t1.join(timeout=3.0)
+        t2.join(timeout=3.0)
+        assert errors == []
+
+        # 3. 言語・テーマ切替は self.settings を新インスタンスに置換する（インプレース変更しない）
+        old_settings = app.settings
+        app.toggle_language()
+        assert app.settings is not old_settings
+        mid_settings = app.settings
+        app.set_theme_mode("light")
+        assert app.settings is not mid_settings
+
+        # 4. destroy() でも tray.stop() が呼ばれ、2回目の destroy() は冪等に無視される
+        fake_tray = MagicMock()
+        app._tray = fake_tray
+        app.destroy()
+        fake_tray.stop.assert_called_once()
+        app.destroy()
+        fake_tray.stop.assert_called_once()
+    finally:
+        app.destroy()
+        gc.collect()
+
+
+def test_poller_rollback_on_send_exception_stop_command_and_shutdown_resilience(monkeypatch):
+    import queue
+    import threading
+    from ft_battery_link.engine import BatterySnapshot, STATE_OK
+
+    # 1. _PollerCommand の不正 kind / callback 欠落を拒否
+    with pytest.raises(ValueError):
+        gui._PollerCommand("invalid")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        gui._PollerCommand("apply_settings")
+
+    # 2. ws.send_notification 例外時も rollback / cancel_alert が必ず呼ばれ、
+    #    _PollerCommand("stop") 単独でループが終了する
+    app = gui.App.__new__(gui.App)
+    app.root = MagicMock()
+    app.settings = config.Settings(language="ja")
+    app.monitor = MagicMock()
+    app.monitor.settings_notifier = MagicMock()
+    app.notifier = MagicMock()
+    app.ws = MagicMock()
+    app.ws.send_notification.side_effect = RuntimeError("ws boom")
+    app._snap_lock = threading.Lock()
+    app._notifier_lock = threading.RLock()
+    app._requested_generation = 0
+    app._applied_generation = 0
+    app._snapshot = None
+    app._commands = queue.Queue()
+    app._ui_events = queue.Queue()
+    app._stop = threading.Event()
+    app.monitor.tick.return_value = BatterySnapshot(
+        soc=10, version="1.0.5", last_success=1.0, state=STATE_OK,
+        notification_level=10, settings_alert=True,
+    )
+    app._commands.put(gui._PollerCommand("stop"))
+    app._poller()
+    app.monitor.tick.assert_not_called()
+
+    app._commands.put("unknown_ignored_cmd")
+    app._commands.put("test")
+    app.monitor.test_fetch_now.return_value = app.monitor.tick.return_value
+    app._commands.put(gui._PollerCommand("stop"))
+    app._poller()
+    app.monitor.test_fetch_now.assert_called_once()
+    app.notifier.rollback.assert_called_once()
+    app.monitor.settings_notifier.cancel_alert.assert_called_once()
+
+    # 3. _shutdown() の途中で bridge 停止や close_activate_signal が失敗しても
+    #    tray.stop() と root.destroy() まで確実に実行される
+    app._shutdown_done = False
+    app._close_openvr_bridge = MagicMock(side_effect=RuntimeError("bridge boom"))
+    monkeypatch.setattr(gui, "close_activate_signal", MagicMock(side_effect=RuntimeError("sig boom")))
+    fake_tray = MagicMock()
+    app._tray = fake_tray
+    app._shutdown(withdraw_root=True)
+    fake_tray.stop.assert_called_once()
+    app.root.withdraw.assert_called_once()
+    app.root.destroy.assert_called_once()
