@@ -68,7 +68,7 @@ def test_write_failure_and_missing_state(old, monkeypatch):
 def test_preview_skips_import(old, monkeypatch):
     (old / "settings.json").write_bytes(b"{}")
     monkeypatch.setattr(sys, "argv", ["link", "--preview"])
-    for name in ("App", "XSOverlayClient", "LocalBatteryServer", "BatteryMonitor"):
+    for name in ("App", "XSOverlayClient", "BatteryMonitor"):
         monkeypatch.setattr(entry, name, MagicMock())
     assert entry._run() == 0
     assert not settings_path().parent.exists()

@@ -561,7 +561,7 @@ def test_non_dict_openvrpaths_never_raises_and_gui_starts_cleanly(
     bridge = OpenVRBatteryBridge(tmp_path / "openvr_battery_state.json")
 
     try:
-        app = gui.App(config.Settings(), monitor, ws, local_http=None, openvr_bridge=bridge)
+        app = gui.App(config.Settings(), monitor, ws, openvr_bridge=bridge)
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
     try:
@@ -607,7 +607,7 @@ def test_inflight_poller_cannot_overwrite_stopped_on_disable_or_shutdown(tmp_pat
     ws = MagicMock(connected=False)
 
     try:
-        app = gui.App(config.Settings(), monitor, ws, local_http=None, openvr_bridge=bridge)
+        app = gui.App(config.Settings(), monitor, ws, openvr_bridge=bridge)
     except tk.TclError as exc:
         release_tick.set()
         second_release.set()

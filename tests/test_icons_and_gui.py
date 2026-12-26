@@ -183,7 +183,7 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
     settings = config.Settings(language="ja", thresholds=[20, 10, 5], theme="dark")
 
     try:
-        app = gui.App(settings, monitor, ws, local_http=None)
+        app = gui.App(settings, monitor, ws)
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
@@ -289,7 +289,6 @@ def test_real_gui_tabs_themes_language_and_preview(monkeypatch):
             app.save_btn,
             app.auto_start_cb,
             app.auto_start_minimized_cb,
-            app.local_http_cb,
             app.conn_btn,
             app.notify_btn,
         ):
@@ -362,7 +361,7 @@ def test_gui_restricted_work_area_scroll_and_save_error_visible(monkeypatch):
     settings = config.Settings(language="ja", thresholds=[20, 10, 5], theme="dark")
 
     try:
-        app = gui.App(settings, monitor, ws, local_http=None)
+        app = gui.App(settings, monitor, ws)
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
@@ -448,7 +447,7 @@ def test_real_gui_start_minimized_withdrawn_and_restore():
     settings = config.Settings(language="ja", auto_start=True, auto_start_minimized=True, theme="dark")
 
     try:
-        app = gui.App(settings, monitor, ws, local_http=None, start_minimized=True)
+        app = gui.App(settings, monitor, ws, start_minimized=True)
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
@@ -482,8 +481,6 @@ def test_wrist_status_and_alert_settings(monkeypatch, scale):
     saved = MagicMock()
     monkeypatch.setattr(gui, "save_settings", saved)
     monkeypatch.setattr("ft_battery_link.auto_start.disable", lambda: True)
-    http = MagicMock()
-    http.status.return_value = gui.HTTP_DISABLED
     registered = MagicMock(return_value=True)
     monkeypatch.setattr(gui, "is_driver_registered", registered)
     settings = config.Settings(language="ja", wrist_battery_display=False)
@@ -491,12 +488,12 @@ def test_wrist_status_and_alert_settings(monkeypatch, scale):
         monitor = MagicMock()
         monitor.clock_now.return_value = 100.0
         monitor.tick.return_value = BatterySnapshot(soc=76, version="1.0.4c", last_success=100.0, state=STATE_OK)
-        app = gui.App(settings, monitor, MagicMock(connected=True), local_http=http, openvr_bridge=MagicMock())
+        app = gui.App(settings, monitor, MagicMock(connected=True), openvr_bridge=MagicMock())
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
     try:
         app.root.deiconify()
-        assert app.openvr_var.get() and not app.local_http_var.get()
+        assert app.openvr_var.get()
         for lang in ("ja", "en"):
             if lang != app.settings.language:
                 app.toggle_language()
@@ -507,16 +504,6 @@ def test_wrist_status_and_alert_settings(monkeypatch, scale):
             assert app._openvr_hint_label.cget("text") == t(lang, "wrist_hold")
             registered.return_value = True
             app._sync_wrist_labels(lang)
-            for state, key in (
-                (gui.HTTP_DISABLED, "local_http_disabled"),
-                (gui.HTTP_WAITING, "local_http_waiting"),
-                (gui.HTTP_ACTIVE, "local_http_active"),
-                (gui.HTTP_CONFLICT, "local_http_conflict"),
-            ):
-                http.status.return_value = state
-                app._sync_local_http_labels(lang)
-                assert app.local_http_label.cget("text") == t(lang, key)
-                assert app._settings_http_label.cget("text") == t(lang, key)
             app.select_tab(1)
             app.threshold_var.set("100")
             app.save()
@@ -526,7 +513,6 @@ def test_wrist_status_and_alert_settings(monkeypatch, scale):
             for widget, key in (
                 (app.thresholds_label, "thresholds"),
                 (app._thresholds_hint_label, "thresholds_hint"),
-                (app.local_http_cb, "local_http_enable"),
                 (app.openvr_cb, "openvr_enable"),
                 (app._openvr_hint_label, "wrist_on"),
                 (app.save_btn, "button_save"),
@@ -537,14 +523,12 @@ def test_wrist_status_and_alert_settings(monkeypatch, scale):
             assert app._entries[0].winfo_width() >= 100 * scale
         app.threshold_var.set("30, 15, 5")
         app.openvr_var.set(False)
-        app.local_http_var.set(True)
         app.save()
         stored = saved.call_args.args[0]
         assert stored.thresholds == [30, 15, 5]
-        assert stored.local_http_enabled and not stored.openvr_driver_enabled
+        assert not stored.openvr_driver_enabled
         assert app.wrist_label.cget("text") == t("en", "wrist_off")
         assert app._openvr_hint_label.cget("text") == t("en", "wrist_off")
-        http.start.assert_called_once()
     finally:
         app.destroy()
         gc.collect()
@@ -570,7 +554,7 @@ def test_gui_high_dpi_200_restricted_work_area(monkeypatch):
     settings = config.Settings(language="ja", thresholds=[20, 10, 5], theme="dark")
 
     try:
-        app = gui.App(settings, monitor, ws, local_http=None)
+        app = gui.App(settings, monitor, ws)
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
@@ -618,11 +602,10 @@ def test_gui_high_dpi_200_restricted_work_area(monkeypatch):
         gc.collect()
 
 
-def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypatch):
+def test_gui_stability_titlebar_gauge_zero_hover_i18n(monkeypatch):
     import ctypes
     import queue
     from ft_battery_link.engine import STATE_UNSET
-    from ft_battery_link.local_http import HTTP_CONFLICT
 
     monitor = MagicMock()
     monitor.notifier = MagicMock()
@@ -633,7 +616,7 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
     settings = config.Settings(language="ja", thresholds=[20, 10, 0], theme="dark")
 
     try:
-        app = gui.App(settings, monitor, ws, local_http=None)
+        app = gui.App(settings, monitor, ws)
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
 
@@ -707,20 +690,6 @@ def test_gui_stability_titlebar_gauge_zero_hover_i18n_and_http_conflict(monkeypa
         fake_dwm.DwmSetWindowAttribute.side_effect = ctypes.ArgumentError("overflow")
         monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_k: fake_dwm)
         gui._apply_windows_titlebar_theme(bad_root, "dark")
-
-        # 5. Local HTTP 競合時は status_line が local_http_conflict (warn) になる
-        conflict_http = MagicMock()
-        conflict_http.start.return_value = False
-        conflict_http.status.return_value = HTTP_CONFLICT
-        app.local_http = conflict_http
-        app.local_http_var.set(True)
-        app.auto_start_var.set(False)
-        app._commands = queue.Queue()
-        monkeypatch.setattr("ft_battery_link.auto_start.disable", lambda: True)
-        app.save()
-        assert app._status_key == "local_http_conflict"
-        assert app._status_tone == "warn"
-        assert app.status_line.cget("text") == t(app.settings.language, "local_http_conflict")
     finally:
         app.destroy()
         gc.collect()
@@ -738,7 +707,6 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     app.monitor.settings_notifier = MagicMock()
     app.notifier = MagicMock()
     app.ws = MagicMock(connected=True)
-    app.local_http = None
     app._snap_lock = threading.Lock()
     app._notifier_lock = threading.Lock()
     app._snapshot = None
@@ -831,8 +799,6 @@ def test_gui_poller_ws_status_test_notify_open_settings_save_and_hide(monkeypatc
     app.host_var.get.return_value = "192.168.0.7"
     app.auto_start_var = MagicMock()
     app.auto_start_var.get.return_value = False
-    app.local_http_var = MagicMock()
-    app.local_http_var.get.return_value = False
     monkeypatch.setattr(gui, "save_settings", MagicMock(side_effect=OSError("disk full")))
     app.save()
     assert app._status_key == "write_error"

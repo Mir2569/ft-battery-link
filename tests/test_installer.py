@@ -27,7 +27,7 @@ def test_auto_start_on_launch(monkeypatch, frozen, preview, saved, registered, e
     monkeypatch.setattr(entry, "registered_minimized", read_min)
     monkeypatch.setattr(entry, "load_settings", load)
     monkeypatch.setattr(entry, "migrate_legacy", lambda: True)
-    for name in ("App", "XSOverlayClient", "LocalBatteryServer", "OpenVRBatteryBridge", "BatteryMonitor"):
+    for name in ("App", "XSOverlayClient", "OpenVRBatteryBridge", "BatteryMonitor"):
         monkeypatch.setattr(entry, name, MagicMock())
 
     assert entry._run() == 0
@@ -47,7 +47,7 @@ def test_auto_start_minimized_synced_on_launch(monkeypatch):
         lambda: entry.Settings(auto_start=False, auto_start_minimized=False, use_baballonia_detection=False),
     )
     monkeypatch.setattr(entry, "migrate_legacy", lambda: True)
-    for name in ("App", "XSOverlayClient", "LocalBatteryServer", "OpenVRBatteryBridge", "BatteryMonitor"):
+    for name in ("App", "XSOverlayClient", "OpenVRBatteryBridge", "BatteryMonitor"):
         monkeypatch.setattr(entry, name, MagicMock())
 
     assert entry._run() == 0

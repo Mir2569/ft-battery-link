@@ -4,7 +4,7 @@
 
 ## Project layout
 
-- `src/ft_battery_link/__main__.py`: application entrypoint (single-instance guard, engine/notifier/GUI/OpenVR battery bridge/local HTTP wiring)
+- `src/ft_battery_link/__main__.py`: application entrypoint (single-instance guard, engine/notifier/GUI/OpenVR battery bridge wiring)
 - `src/ft_battery_link/config.py`: settings save/load (`%APPDATA%\FTBatteryLink`; no secrets)
 - `discovery.py`: extracts only the host from Baballonia's `LocalSettings.json` (`LastOpenedFaceCamera`)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
@@ -16,7 +16,6 @@
 - `notify.py`: threshold state machine; one-time notice for empty/changed settings name after FW update
 - `xsoverlay.py`: official XSOverlay WebSocket (notifications only; wrist battery list is served via the bundled OpenVR virtual driver)
 - `openvr_bridge.py`: atomic local JSON state bridge (`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`, zero extra device traffic) and `vrpathreg.exe` registration helpers for the bundled SteamVR (OpenVR) virtual battery driver
-- `local_http.py`: loopback-only local HTTP server for external local tools (optional, default OFF, `127.0.0.1:42137/ft` for integer SOC or `null`, `127.0.0.1:42137/icon.png` for the app icon PNG)
 - `gui.py`: JA/EN GUI (system/dark/light themes, custom battery gauge, tabbed layout), optional tray residency, buttons for device settings, the official Discord and the update guide
 - `icons.py`: original icon renderer (generic face+battery multi-size ICO/PNG app icon and dynamic battery tray icon)
 - `assets/`: original application icon assets (`app_icon.ico` / `app_icon.png`)

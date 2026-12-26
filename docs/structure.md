@@ -4,7 +4,7 @@
 
 ## プロジェクト構成
 
-- `src/ft_battery_link/__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジ/ローカルHTTP 接続）
+- `src/ft_battery_link/__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジ の接続）
 - `src/ft_battery_link/config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
 - `discovery.py`: Baballonia の `LocalSettings.json`（`LastOpenedFaceCamera`）からホストのみ抽出
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
@@ -16,7 +16,6 @@
 - `notify.py`: 閾値状態機械、FW更新後の設定名変更/空名の1回通知
 - `xsoverlay.py`: XSOverlay 公式 WebSocket（通知送信のみ。手首電池一覧への残量提供は同梱 OpenVR ドライバーが担当）
 - `openvr_bridge.py`: 同梱 SteamVR（OpenVR）仮想バッテリードライバー向けのアトミック JSON 状態出力（`%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`、機器への追加通信なし）および `vrpathreg.exe` 登録補助
-- `local_http.py`: 外部連携用のローカル限定 HTTP サーバー（任意・既定OFF、`127.0.0.1:42137/ft` で残量整数または `null`、`127.0.0.1:42137/icon.png` でアプリアイコン PNG のみ）
 - `gui.py`: 日英GUI（システム連動/ダーク/ライトテーマ・カスタム残量ゲージ・タブ切替）・トレイ常駐（任意）・本体設定画面、公式Discord、更新ガイドを開くボタン
 - `icons.py`: オリジナルアイコン生成（汎用「顔＋バッテリー」のウィンドウ/EXE用ICO・PNG、残量連動トレイアイコン）
 - `assets/`: 自作アプリアイコン（`app_icon.ico` / `app_icon.png`）
