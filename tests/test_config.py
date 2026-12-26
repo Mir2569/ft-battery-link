@@ -69,6 +69,18 @@ def test_removed_http_key_is_ignored_and_not_saved(tmp_path):
         assert load_settings(p) == settings
 
 
+def test_removed_wrist_battery_key_is_ignored_and_not_saved(tmp_path):
+    p = tmp_path / "settings.json"
+    for value in (True, False, "yes", {"invalid": 1}):
+        data = {"language": "en", "openvr_driver_enabled": False, "wrist_battery_display": value}
+        p.write_text(json.dumps(data), encoding="utf-8")
+        settings = load_settings(p)
+        assert settings == Settings(language="en", openvr_driver_enabled=False)
+        save_settings(settings, p)
+        assert "wrist_battery_display" not in json.loads(p.read_text(encoding="utf-8"))
+        assert load_settings(p) == settings
+
+
 def test_theme_default_roundtrip_and_validation(tmp_path):
     assert Settings().theme == "system"
     p = tmp_path / "settings.json"

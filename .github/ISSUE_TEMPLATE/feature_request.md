@@ -10,5 +10,5 @@ labels: enhancement
 
 ## 規約上の確認事項 / Compliance notes
 
-- XSOverlay 公式 API 経由か（非公式パッチは不可） / Uses official XSOverlay API only (no unofficial patches)
+- XSOverlay / SteamVR（OpenVR）公式 API 経由か（非公式パッチ・本体改変は不可） / Uses official XSOverlay / SteamVR (OpenVR) APIs only (no unofficial patches or app modifications)
 - 機器へのアクセス範囲（LAN 内 `GET /` のみ、`/ota` 禁止） / Device access scope (LAN `GET /` only; no `/ota`)
