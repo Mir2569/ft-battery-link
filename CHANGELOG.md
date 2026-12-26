@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #66 本番コード（`gui.py` / `fetch.py`）内のテスト用分岐（`_styled_ui`・モック救済 `hasattr`・`isinstance(HTTPConnection)`）を除去し、`tests/conftest.py` へ Windows Tcl/Tk 経路補完・`make_app`・`fake_dns`・`load_build_module` 共通 fixture を集約。`App.__new__` / `gui.App.*` 直接呼び出しと `test_xsoverlay.py` の固定 `sleep` 待機ループを解消し、`BatteryGauge` のフォント所有権と破棄を適正化。Removed test-only branches (`_styled_ui`, mock-rescue `hasattr` guards, and `isinstance(HTTPConnection)` checks) from production code (`gui.py` / `fetch.py`), consolidated shared `TCL_LIBRARY`/`TK_LIBRARY` setup, `make_app`, `fake_dns`, and `load_build_module` fixtures in `tests/conftest.py`, eliminated `App.__new__` / unbound `gui.App.*` test calls and fixed `sleep` polling loops in `test_xsoverlay.py`, and bound `BatteryGauge`'s font to its master widget with clean teardown.
+
 - #88 GitHub Actions の外部アクションをフルコミット SHA に固定し、PyInstaller ビルドで `upx=False` を明示。アンインストール時に空の `%LOCALAPPDATA%\FTBatteryLink` ディレクトリも削除するよう改善。Pinned GitHub Actions to full commit SHAs, explicitly set `upx=False` in PyInstaller spec, and removed the empty `%LOCALAPPDATA%\FTBatteryLink` directory on uninstall.
 
 - #63 通知状態機械（`ThresholdNotifier` / `SettingsNameNotifier`）の排他ロック境界を `BatteryMonitor` と `App` で統一し、設定変更の不変置換・世代管理と `_target_pending` のロック保護・型付きポーラーコマンド・冪等なシャットダウン処理統合・`SingleInstanceGuard` コンテキスト管理を導入。Unified notification state-machine locking between `BatteryMonitor` and `App`, switched GUI language/theme updates to immutable `Settings` replacement, synchronized generation/pending flags under `_snap_lock`, introduced typed poller commands and an idempotent shutdown routine, and added `SingleInstanceGuard`.

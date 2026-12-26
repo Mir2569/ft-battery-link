@@ -25,6 +25,7 @@ class FakeConnection:
 
     def __init__(self, host, port, timeout=None):
         self.host, self.port, self.timeout = host, port, timeout
+        self.sock = None
         FakeConnection.seen_hosts.append(host)
 
     def request(self, method, path, headers=None):
@@ -47,21 +48,6 @@ def _reset_fake_connection():
     FakeConnection.last_response = None
     FakeConnection.requests = []
     FakeConnection.seen_hosts = []
-
-
-@pytest.fixture
-def fake_dns(monkeypatch):
-    """getaddrinfo を偽装。ips=None で解決失敗、混在候補も模擬できる。"""
-
-    def set(ips: list[str] | None):
-        def getaddrinfo(host, port, *args, **kwargs):
-            if ips is None:
-                raise socket.gaierror("dns fail")
-            return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0)) for ip in ips]
-
-        monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
-
-    return set
 
 
 def test_resolve_lan_ip(fake_dns):
@@ -184,7 +170,7 @@ def test_fetch_prefix_connection_error(fake_dns, monkeypatch):
 
     class refusing:
         def __init__(self, *a, **k):
-            pass
+            self.sock = None
 
         def request(self, *a, **k):
             raise OSError("connection refused")

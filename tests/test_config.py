@@ -92,11 +92,7 @@ def test_auto_start_minimized_default_roundtrip_and_validation(tmp_path):
         assert load_settings(p).auto_start_minimized is False
 
 
-def test_bom_deep_nest_and_ws_url_hardening(tmp_path, monkeypatch):
-    import queue
-    from unittest.mock import MagicMock
-    from ft_battery_link import auto_start, gui
-
+def test_bom_deep_nest_and_ws_url_hardening(tmp_path):
     # utf-8-sig (BOM) の設定読込
     p = tmp_path / "settings.json"
     p.write_text(json.dumps({"language": "en"}), encoding="utf-8-sig")
@@ -116,22 +112,6 @@ def test_bom_deep_nest_and_ws_url_hardening(tmp_path, monkeypatch):
         " ws://localhost:42070/",
     ):
         assert Settings(xsoverlay_ws_url=bad_ws).validated().xsoverlay_ws_url == Settings().xsoverlay_ws_url
-
-    # GUI で閾値を一時的に上げた後に戻すと reenable_at も 25 に復帰する
-    app = MagicMock(settings=Settings(), _commands=queue.Queue())
-    app.ws.connected = False
-    app.host_var.get.return_value = ""
-    app.auto_start_var.get.return_value = False
-    monkeypatch.setattr(auto_start, "disable", lambda: True)
-
-    app.threshold_var.get.return_value = "85, 20, 10"
-    gui.App.save(app)
-    assert app.settings.reenable_at == 86
-
-    app.threshold_var.get.return_value = "20, 10, 5"
-    gui.App.save(app)
-    assert app.settings.thresholds == [20, 10, 5]
-    assert app.settings.reenable_at == 25
 
     # 非 dict JSON は既定値へフォールバック、99閾値時は reenable_at=100 上限
     p.write_text("[]", encoding="utf-8")

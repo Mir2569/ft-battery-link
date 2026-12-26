@@ -196,15 +196,14 @@ def fetch_prefix_with_ip(
         raise FetchError(f"LAN内IPv4に解決できないホストは照会しません: {host}")
     deadline = time.monotonic() + float(timeout)
     conn = http.client.HTTPConnection(ip, port, timeout=float(timeout))
-    if isinstance(conn, http.client.HTTPConnection):
-        conn.response_class = _make_bounded_response_class(deadline, MAX_RESPONSE_BYTES)
+    conn.response_class = _make_bounded_response_class(deadline, MAX_RESPONSE_BYTES)
     try:
         conn.request(
             "GET",
             "/",
             headers={"User-Agent": USER_AGENT, "Accept": "text/html", "Connection": "close"},
         )
-        if isinstance(conn, http.client.HTTPConnection) and getattr(conn, "sock", None) is not None:
+        if conn.sock is not None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("応答が制限時間を超えました")
