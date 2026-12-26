@@ -295,12 +295,28 @@ public:
             std::memset(buf, 0, sizeof(buf));
             vr::VRSettings()->GetString(kDriverSection, "state_file_path", buf, sizeof(buf), &err);
             buf[sizeof(buf) - 1] = '\0';
-            if (err == vr::VRSettingsError_None && buf[0] != '\0') {
-                if (!Utf8ToWide(buf, state_file_path)) {
+            if (err == vr::VRSettingsError_None) {
+                const size_t raw_len = std::strlen(buf);
+                bool has_embedded_nul = false;
+                for (size_t i = raw_len + 1; i < sizeof(buf); ++i) {
+                    if (buf[i] != '\0') {
+                        has_embedded_nul = true;
+                        break;
+                    }
+                }
+                if (raw_len >= sizeof(buf) - 1 || has_embedded_nul) {
+                    state_file_path.clear();
+                    has_invalid_custom_path = true;
+                    LogDriver("ftbatterylink: truncated or malformed state_file_path setting ignored.\n");
+                } else if (raw_len > 0 && !Utf8ToWide(std::string_view(buf, raw_len), state_file_path)) {
                     state_file_path.clear();
                     has_invalid_custom_path = true;
                     LogDriver("ftbatterylink: invalid UTF-8 state_file_path setting ignored.\n");
                 }
+            } else if (err != vr::VRSettingsError_UnsetSettingHasNoDefault) {
+                state_file_path.clear();
+                has_invalid_custom_path = true;
+                LogDriver("ftbatterylink: failed to read state_file_path setting; staying disconnected.\n");
             }
 
             err = vr::VRSettingsError_None;
