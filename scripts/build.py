@@ -226,6 +226,38 @@ def build_setup(portable: Path, compiler: str) -> Path:
     return setup
 
 
+def verify_exe_archive(exe_path: Path) -> None:
+    """単一 EXE 内部アーカイブ（CArchive / 埋め込み PYZ）から ImageMath 除外を検証する。"""
+    from PyInstaller.archive.readers import CArchiveReader, PKG_ITEM_PYZ
+
+    reader = CArchiveReader(str(exe_path))
+    carchive_names = [name.replace("\\", "/").lower() for name in reader.toc]
+    pyz_names: list[str] = []
+    for name, entry in reader.toc.items():
+        if entry[4] == PKG_ITEM_PYZ:
+            pyz = reader.open_embedded_archive(name)
+            pyz_names.extend(mod.lower() for mod in pyz.toc)
+
+    # 検査の空振りを防ぐため、Pillow の必須コア要素が含まれることを先に確認する
+    has_imaging_bin = any("pil/_imaging" in n or n.startswith("_imaging.") for n in carchive_names)
+    has_pil_image = any(n == "pil.image" for n in pyz_names)
+    if not (has_imaging_bin and has_pil_image):
+        raise RuntimeError(
+            "EXE archive verification failed: expected Pillow core entries not found "
+            f"(imaging_bin={has_imaging_bin}, pil_image={has_pil_image})"
+        )
+
+    forbidden = sorted(
+        {
+            name
+            for name in (*carchive_names, *pyz_names)
+            if "imagemath" in name or "_imagingmath" in name
+        }
+    )
+    if forbidden:
+        raise RuntimeError(f"Forbidden Pillow ImageMath entry bundled in EXE: {forbidden}")
+
+
 def write_checksums(files: list[Path]) -> None:
     lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files]
     (DIST / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii")
@@ -235,7 +267,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--portable-only", action="store_true")
     parser.add_argument("--openvr-include", type=Path, default=None)
+    parser.add_argument("--verify-exe", type=Path, default=None)
     args = parser.parse_args()
+    if args.verify_exe is not None:
+        verify_exe_archive(args.verify_exe)
+        print(f"verified: {args.verify_exe}")
+        raise SystemExit(0)
     compiler = shutil.which("ISCC.exe")
     if not args.portable_only and not compiler:
         parser.error("Inno Setup 6 の ISCC.exe を PATH に追加してください（ZIPのみは --portable-only）")
@@ -245,6 +282,7 @@ if __name__ == "__main__":
         if driver_dir is None:
             raise SystemExit("OpenVR ドライバー DLL が生成されませんでした")
     files = [build_portable(driver_dir)]
+    verify_exe_archive(DIST / "ft-battery-link.exe")
     if not args.portable_only:
         files.append(build_setup(files[0], compiler))
     write_checksums(files)

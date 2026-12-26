@@ -2,6 +2,8 @@
 
 ## 未リリース / Unreleased
 
+- #92 Pillow `CVE-2026-137940`（`GHSA-rr9w-vmjp-9cg9`、修正版未公開）への多層防御として、未使用の `PIL.ImageMath` / `PIL._imagingmath` を `ft-battery-link.spec` の配布物ビルドから除外し、CI 検証と日英ライセンス文書へ反映。Excluded unused `PIL.ImageMath` / `PIL._imagingmath` from packaged builds in `ft-battery-link.spec` as defense-in-depth for Pillow `CVE-2026-137940` (`GHSA-rr9w-vmjp-9cg9`, no patched release yet), and updated CI checks and bilingual license notes.
+
 - #88 GitHub Actions の外部アクションをフルコミット SHA に固定し、PyInstaller ビルドで `upx=False` を明示。アンインストール時に空の `%LOCALAPPDATA%\FTBatteryLink` ディレクトリも削除するよう改善。Pinned GitHub Actions to full commit SHAs, explicitly set `upx=False` in PyInstaller spec, and removed the empty `%LOCALAPPDATA%\FTBatteryLink` directory on uninstall.
 
 - #63 通知状態機械（`ThresholdNotifier` / `SettingsNameNotifier`）の排他ロック境界を `BatteryMonitor` と `App` で統一し、設定変更の不変置換・世代管理と `_target_pending` のロック保護・型付きポーラーコマンド・冪等なシャットダウン処理統合・`SingleInstanceGuard` コンテキスト管理を導入。Unified notification state-machine locking between `BatteryMonitor` and `App`, switched GUI language/theme updates to immutable `Settings` replacement, synchronized generation/pending flags under `_snap_lock`, introduced typed poller commands and an idempotent shutdown routine, and added `SingleInstanceGuard`.
