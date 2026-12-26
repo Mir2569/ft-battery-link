@@ -112,6 +112,9 @@ class BatteryMonitor:
         self._last_error: str | None = None
         # tick と test_fetch_now を相互排他する（ポーラーとUIスレッドの同時呼び出し対策）
         self._lock = threading.Lock()
+        # 通知状態機械（ThresholdNotifier / SettingsNameNotifier）専用の再入可能ロック。
+        # ロック順序は常に self._lock -> self.notifier_lock（I/O中は保持しない）。
+        self.notifier_lock = threading.RLock()
 
     def set_target(self, host: str) -> None:
         """手動指定ホストの変更（IP変更対応）。旧機器のキャッシュをクリアする。"""
@@ -121,11 +124,12 @@ class BatteryMonitor:
             self._clear_reading()
 
     def _clear_reading(self) -> None:
-        if self.notifier is not None:
-            self.notifier.reset()
+        with self.notifier_lock:
+            if self.notifier is not None:
+                self.notifier.reset()
+            if self.settings_notifier is not None:
+                self.settings_notifier.reset()
         self._verified_ip = None
-        if self.settings_notifier:
-            self.settings_notifier.reset()
         self._last_fetch = None
         self._soc = None
         self._version = None
@@ -247,12 +251,13 @@ class BatteryMonitor:
                     except (OSError, ValueError):
                         pass  # 不正値は記憶しない（表示・フォールバックは継続）
 
-            alert = False
-            if self.settings_notifier is not None:
-                alert = self.settings_notifier.on_sample(ver, mdns)
-            level = None
-            if self.notifier is not None:
-                level = self.notifier.on_sample(soc)
+            with self.notifier_lock:
+                alert = False
+                if self.settings_notifier is not None:
+                    alert = self.settings_notifier.on_sample(ver, mdns)
+                level = None
+                if self.notifier is not None:
+                    level = self.notifier.on_sample(soc)
             return self._snapshot(now, level, alert)
         except FetchError as exc:
             self._last_error = str(exc)

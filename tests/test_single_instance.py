@@ -3,6 +3,7 @@ import os
 import pytest
 
 from ft_battery_link.single_instance import (
+    SingleInstanceGuard,
     acquire,
     close_activate_signal,
     listen_activate_signal,
@@ -38,3 +39,20 @@ def test_activate_signal_windows():
         assert poll_activate_signal() is False
     finally:
         close_activate_signal()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="named mutex はWindowsのみ実検証")
+def test_single_instance_guard_context_manager():
+    name = f"FTBatteryLink.TestGuard.{os.getpid()}"
+    event_name = f"FTBatteryLink.TestGuardEvent.{os.getpid()}"
+    with SingleInstanceGuard(name, event_name) as guard:
+        assert guard.listen_activate_signal() is True
+        assert guard.poll_activate_signal() is False
+        assert signal_existing(event_name) is True
+        assert guard.poll_activate_signal() is True
+        with pytest.raises(RuntimeError):
+            with SingleInstanceGuard(name, event_name):
+                pass
+    # コンテキスト終了後は再取得できる
+    with SingleInstanceGuard(name, event_name):
+        pass

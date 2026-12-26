@@ -15,8 +15,8 @@ import sys
 import threading
 import time
 import webbrowser
-from dataclasses import asdict
-from typing import Sequence
+from dataclasses import asdict, dataclass, replace
+from typing import Callable, Sequence
 
 import tkinter as tk
 from tkinter import font as tkfont
@@ -45,6 +45,20 @@ from .xsoverlay import XSOverlayClient
 DISCORD_URL = "https://discord.gg/yKf9C8JRHh"
 FW_GUIDE_URL = "https://angry-omelet-2c9.notion.site/3fb0cdbfcda680a7bbe3ecabc8a1f2ea"
 _UI_TICK_INTERVAL_MS = 200
+_LOCK_TYPES = (type(threading.Lock()), type(threading.RLock()))
+_POLL_TIMEOUT = object()
+
+
+@dataclass(frozen=True)
+class _PollerCommand:
+    """ポーラーへ渡す型付きコマンド。既存テスト互換のため callable としても呼べる。"""
+
+    kind: str
+    callback: Callable[[], None] | None = None
+
+    def __call__(self) -> None:
+        if self.callback is not None:
+            self.callback()
 
 try:  # Pillow はヘッダーやトレイアイコン描画に利用
     from PIL import Image, ImageDraw, ImageTk
@@ -504,7 +518,15 @@ class App:
         self.notifier: ThresholdNotifier = monitor.notifier  # type: ignore[assignment]
 
         self._snap_lock = threading.Lock()
-        self._notifier_lock = threading.Lock()
+        monitor_notifier_lock = getattr(monitor, "notifier_lock", None)
+        self._notifier_lock = (
+            monitor_notifier_lock
+            if isinstance(monitor_notifier_lock, _LOCK_TYPES)
+            else threading.RLock()
+        )
+        self._requested_generation = 0
+        self._applied_generation = 0
+        self._shutdown_done = False
         self._snapshot: BatterySnapshot | None = None
         self._commands = queue.Queue()
         self._tray_ready = threading.Event()
@@ -551,8 +573,9 @@ class App:
 
         # ws.start() は __main__ が App 生成後（on_status 登録後）に呼ぶ（起動レース防止）
         ws.on_status = self._on_ws_status
-        if ws.connected and self.notifier is not None:
-            self.notifier.resume()  # 初期接続済みなら休止状態を解除
+        with self._notifier_lock:
+            if ws.connected and self.notifier is not None:
+                self.notifier.resume()  # 初期接続済みなら休止状態を解除
         if self.openvr_bridge is not None:
             self.openvr_bridge.set_enabled(
                 bool(settings.openvr_driver_enabled),
@@ -859,7 +882,7 @@ class App:
     def set_theme_mode(self, mode: str) -> None:
         """テーマ設定（system / dark / light）を切り替えて即時反映する。"""
         normalized = mode if mode in VALID_THEMES else "system"
-        self.settings.theme = normalized
+        self.settings = replace(self.settings, theme=normalized)
         if hasattr(self, "theme_var"):
             self.theme_var.set(normalized)
         self._apply_theme()
@@ -1623,7 +1646,10 @@ class App:
             self.battery_label.config(text=t(lang, "battery"))
 
     def toggle_language(self) -> None:
-        self.settings.language = "en" if self.settings.language == "ja" else "ja"
+        self.settings = replace(
+            self.settings,
+            language="en" if self.settings.language == "ja" else "ja",
+        )
         self._apply_language()
         self._last_display = float("-inf")
 
@@ -1661,20 +1687,32 @@ class App:
             try:
                 command = self._commands.get(timeout=1)
             except queue.Empty:
-                command = None
+                command = _POLL_TIMEOUT
             if self._stop.is_set():
                 break
-            if callable(command):
+            is_stop = command is None or (isinstance(command, _PollerCommand) and command.kind == "stop")
+            if is_stop:
+                if self._stop.is_set():
+                    break
+                continue
+            is_apply = isinstance(command, _PollerCommand) and command.kind == "apply_settings"
+            is_legacy_callable = (not isinstance(command, _PollerCommand)) and callable(command)
+            if is_apply:
                 command()
                 if self._stop.is_set():
                     break
-            testing = command == "test"
+            elif is_legacy_callable:
+                command()
+                if self._stop.is_set():
+                    break
+            testing = (command == "test") or (isinstance(command, _PollerCommand) and command.kind == "test")
             snap = self.monitor.test_fetch_now() if testing else self.monitor.tick()
             if self._stop.is_set():
                 break
             with self._snap_lock:
                 # 公開直前の世代確認と書き込みを保存側の無効化と直列化する。
-                if self._applied_generation != self._requested_generation:
+                applied_gen = self._applied_generation
+                if applied_gen != self._requested_generation:
                     if testing:
                         self._post(lambda: self.conn_btn.config(state=tk.NORMAL))
                     continue
@@ -1684,27 +1722,32 @@ class App:
                     openvr_bridge.publish_snapshot(snap, now_mono=self.monitor.clock_now())
             if testing:
                 self._post(lambda state=snap.state: self._show_test(state))
-            if callable(command):
-                self._post(lambda gen=self._applied_generation: self._target_applied(gen))
+            if is_apply or is_legacy_callable:
+                self._post(lambda gen=applied_gen: self._target_applied(gen))
             if snap.notification_level is not None:
+                with self._notifier_lock:
+                    notifier_ref = self.notifier
                 lang = self.settings.language
                 ok = self.ws.send_notification(
                     t(lang, "notify_battery_low", level=snap.notification_level)
                 )
                 # 送信成功時のみ fired 確定。失敗（切断重なり）は未送信扱いで再提示
                 with self._notifier_lock:
-                    if ok:
-                        self.notifier.confirm()
-                    else:
-                        self.notifier.rollback()
+                    if notifier_ref is not None and notifier_ref is self.notifier:
+                        if ok:
+                            notifier_ref.confirm()
+                        else:
+                            notifier_ref.rollback()
             if snap.settings_alert:  # FW更新+設定名空/変更は1回だけ復旧案内（⑤）
+                with self._notifier_lock:
+                    sn_ref = self.monitor.settings_notifier
                 ok = self.ws.send_notification(t(self.settings.language, "notify_settings_name_changed"))
-                sn = self.monitor.settings_notifier
-                if sn is not None:
-                    if ok:
-                        sn.confirm_alert()
-                    else:
-                        sn.cancel_alert()
+                with self._notifier_lock:
+                    if sn_ref is not None and sn_ref is self.monitor.settings_notifier:
+                        if ok:
+                            sn_ref.confirm_alert()
+                        else:
+                            sn_ref.cancel_alert()
 
     def _target_applied(self, generation):
         with self._snap_lock:
@@ -1873,13 +1916,14 @@ class App:
 
             with self._snap_lock:
                 snap = self._snapshot
-            if not self._target_pending and snap is not None and now - self._last_display >= self.settings.display_interval_seconds:
+                pending = getattr(self, "_target_pending", False)
+            if not pending and snap is not None and now - self._last_display >= self.settings.display_interval_seconds:
                 self._last_display = now
                 self._render_snapshot(snap, lang)
 
             # トレイ残量更新（メインスレッド経路。可視化直後や変化時に即同期）
             if (
-                not self._target_pending
+                not pending
                 and snap is not None
                 and self._tray is not None
                 and getattr(self._tray, "visible", False)
@@ -1914,7 +1958,7 @@ class App:
     # --- アクション（UIスレッドで同期I/Oしない。ワーカースレッド＋queue適用） ---
     def test_connection(self) -> None:
         self.conn_btn.config(state=tk.DISABLED)
-        self._commands.put("test")
+        self._commands.put(_PollerCommand("test"))
 
     def _show_test(self, state: str) -> None:
         self.conn_btn.config(state=tk.NORMAL)
@@ -1950,8 +1994,9 @@ class App:
         lang = self.settings.language
         with self._snap_lock:
             snap = self._snapshot
+            pending = getattr(self, "_target_pending", False)
         ip = snap.verified_ip if snap else None
-        if self._target_pending or not is_lan_ip_literal(ip):
+        if pending or not is_lan_ip_literal(ip):
             self._status_key = "settings_no_verified"
             self.status_line.config(text=t(lang, "settings_no_verified"))
             self._set_status_tone("warn")
@@ -2066,7 +2111,8 @@ class App:
         def apply_settings():
             if changed:
                 self.monitor.set_target(s.device_host)
-                self._applied_generation = generation
+                with self._snap_lock:
+                    self._applied_generation = generation
             if changed or (s.thresholds, s.reenable_at) != (previous.thresholds, previous.reenable_at):
                 with self._notifier_lock:
                     new = ThresholdNotifier(tuple(s.thresholds), s.reenable_at)
@@ -2088,7 +2134,7 @@ class App:
                 )
         if changed and getattr(self, "_styled_ui", False) is True:
             self._clear_target_display()
-        self._commands.put(apply_settings)
+        self._commands.put(_PollerCommand("apply_settings", apply_settings))
         if hasattr(self, "wrist_label"):
             self._sync_wrist_labels(lang)
         if isinstance(getattr(self, "progress", None), BatteryGauge):
@@ -2116,33 +2162,59 @@ class App:
         if openvr_bridge is not None:
             openvr_bridge.mark_stopped(permanent=True)
 
-    def destroy(self) -> None:
-        """保留中のタイマーとワーカースレッドを停止し、ウィンドウを安全に破棄する。"""
-        self._stop.set()
+    def _shutdown(self, *, withdraw_root: bool = False, tray=None) -> None:
+        """タイマー・ポーラー・トレイ・イベント・Tk リソースを冪等に停止・解放する。"""
+        if getattr(self, "_shutdown_done", False):
+            return
+        self._shutdown_done = True
+
+        stop = getattr(self, "_stop", None)
+        if stop is not None:
+            stop.set()
         self._close_openvr_bridge()
-        self._commands.put(None)
+        commands = getattr(self, "_commands", None)
+        if commands is not None:
+            commands.put(_PollerCommand("stop"))
         close_activate_signal()
-        if getattr(self, "_ui_tick_id", None) is not None:
-            try:
-                self.root.after_cancel(self._ui_tick_id)
-            except tk.TclError:
-                pass
-            self._ui_tick_id = None
-        if getattr(self, "_scroll_idle_id", None) is not None:
-            try:
-                self.root.after_cancel(self._scroll_idle_id)
-            except tk.TclError:
-                pass
-            self._scroll_idle_id = None
+
+        root = getattr(self, "root", None)
+        for timer_attr in ("_ui_tick_id", "_scroll_idle_id"):
+            timer_id = getattr(self, timer_attr, None)
+            if timer_id is not None and root is not None:
+                try:
+                    root.after_cancel(timer_id)
+                except (AttributeError, tk.TclError):
+                    pass
+                setattr(self, timer_attr, None)
+
         poller = getattr(self, "_poller_thread", None)
         if poller is not None and poller.is_alive() and poller is not threading.current_thread():
             poller.join(timeout=1.0)
+
+        active_tray = tray if tray is not None else getattr(self, "_tray", None)
+        self._tray = None
+        if active_tray is not None:
+            try:
+                active_tray.stop()
+            except (OSError, RuntimeError):
+                pass
+
         self._window_icon_photo = None
         self._header_icon_photo = None
-        try:
-            self.root.destroy()
-        except tk.TclError:
-            pass
+        if root is not None:
+            if withdraw_root:
+                try:
+                    root.withdraw()
+                except (AttributeError, tk.TclError):
+                    pass
+            try:
+                root.destroy()
+            except (AttributeError, tk.TclError):
+                pass
+
+    def destroy(self) -> None:
+        """保留中のタイマーとワーカースレッドを停止し、ウィンドウを安全に破棄する。"""
+        self._shutdown(withdraw_root=False)
 
     def _hide_to_tray(self) -> None:
         """閉じるボタンはトレイへ格納する（終了しない。②）。"""
@@ -2164,32 +2236,7 @@ class App:
         try:
             self.root.mainloop()
         finally:
-            self._stop.set()
-            self._close_openvr_bridge()
-            self._commands.put(None)
-            close_activate_signal()
-            if self._ui_tick_id is not None:
-                try:
-                    self.root.after_cancel(self._ui_tick_id)
-                except tk.TclError:
-                    pass
-                self._ui_tick_id = None
-            if self._scroll_idle_id is not None:
-                try:
-                    self.root.after_cancel(self._scroll_idle_id)
-                except tk.TclError:
-                    pass
-                self._scroll_idle_id = None
-            try:
-                self.root.withdraw()
-            except (AttributeError, tk.TclError):
-                pass
-            try:
-                self.root.destroy()
-            except (AttributeError, tk.TclError):
-                pass
-            if tray is not None:
-                tray.stop()
+            self._shutdown(withdraw_root=True, tray=tray)
 
     def _tray_image(self, soc: int | None):
         return render_tray_icon(soc)
