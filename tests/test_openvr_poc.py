@@ -270,6 +270,7 @@ def cpp_state_evaluator(tmp_path_factory):
         )
         return connected, (int(soc_out.value) if connected else None), (float(frac_out.value) if connected else None)
 
+    evaluate._raw_eval = lib.ftbl_eval_state_file  # type: ignore[attr-defined]
     return evaluate
 
 
@@ -390,6 +391,109 @@ def test_driver_evaluator_missing_file(tmp_path: Path, cpp_state_evaluator) -> N
     assert eff.reason == "file_missing"
     cpp_connected, cpp_soc, _ = cpp_state_evaluator(missing, 1000)
     assert cpp_connected is False and cpp_soc is None
+
+
+def test_driver_evaluator_unicode_path_and_invalid_utf8_path(
+    tmp_path: Path, cpp_state_evaluator
+) -> None:
+    """日本語および CP932 外の Unicode 文字を含む UTF-8 パスで状態 JSON を読めること。"""
+    unicode_dir = tmp_path / "ユーザー_𠮷_テスト"
+    unicode_dir.mkdir(parents=True, exist_ok=True)
+    state_file = unicode_dir / "openvr_battery_state.json"
+    state_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "status": "ok",
+                "soc": 63,
+                "updated_at_epoch_ms": 1_000,
+                "ttl_seconds": 75,
+            }
+        ),
+        encoding="utf-8",
+    )
+    eff = bridge_poc.evaluate_state_file(state_file, now_epoch_ms=1_000)
+    assert eff.connected is True and eff.soc_percent == 63
+
+    cpp_connected, cpp_soc, cpp_frac = cpp_state_evaluator(state_file, 1_000)
+    assert cpp_connected is True
+    assert cpp_soc == 63
+    assert cpp_frac == pytest.approx(0.63)
+
+    # 不正 UTF-8 バイト列を含むパスも安全に非接続扱いになること
+    soc_out = ctypes.c_int32(-1)
+    frac_out = ctypes.c_float(0.0)
+    bad_utf8_connected = bool(
+        cpp_state_evaluator._raw_eval(
+            b"bad_\xff\xfe_path/state.json",
+            1_000,
+            75,
+            ctypes.byref(soc_out),
+            ctypes.byref(frac_out),
+        )
+    )
+    assert bad_utf8_connected is False and soc_out.value == -1
+
+
+def test_driver_cpp_uses_wide_paths_and_steady_clock() -> None:
+    """driver_ftbatterylink.cpp が UTF-16 パスと steady_clock を使用していること。"""
+    src = (POC_DIR / "src" / "driver_ftbatterylink.cpp").read_text(encoding="utf-8")
+    assert "_wdupenv_s" in src
+    assert "ReadStateFileWide" in src
+    assert "Utf8ToWide" in src
+    assert "has_invalid_custom_path" in src
+    assert "has_embedded_nul" in src
+    assert "VRSettingsError_UnsetSettingHasNoDefault" in src
+    assert "steady_clock" in src
+    assert "NowSteadyMs()" in src
+
+
+def test_is_driver_registered_checks_manifest_and_dll_existence(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """openvrpaths.vrpath の登録先が実在し manifest/DLL が揃う場合のみ True を返すこと。"""
+    from ft_battery_link.openvr_bridge import is_driver_registered
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    vrpaths = tmp_path / "openvr" / "openvrpaths.vrpath"
+    vrpaths.parent.mkdir(parents=True, exist_ok=True)
+
+    def write_entries(entries: list[object]) -> None:
+        vrpaths.write_text(json.dumps({"external_drivers": entries}), encoding="utf-8")
+
+    def make_driver_dir(base: Path, *, manifest: bool = True, dll: bool = True) -> Path:
+        d = base / "ftbatterylink"
+        d.mkdir(parents=True, exist_ok=True)
+        if manifest:
+            (d / "driver.vrdrivermanifest").write_text("{}", encoding="utf-8")
+        if dll:
+            bin_dir = d / "bin" / "win64"
+            bin_dir.mkdir(parents=True, exist_ok=True)
+            (bin_dir / "driver_ftbatterylink.dll").write_bytes(b"dll")
+        return d
+
+    # 1. 存在しない旧パスのみ
+    missing_dir = tmp_path / "moved" / "ftbatterylink"
+    write_entries([str(missing_dir)])
+    assert is_driver_registered() is False
+
+    # 2. manifest のみで DLL 不在
+    partial_dir = make_driver_dir(tmp_path / "partial", manifest=True, dll=False)
+    write_entries([str(partial_dir)])
+    assert is_driver_registered() is False
+
+    # 3. 不正文字（NUL）や空文字のみ → 例外にならず False
+    write_entries(["", "   ", f"{partial_dir}\x00bad"])
+    assert is_driver_registered() is False
+
+    # 4. manifest + DLL が揃う実在パス
+    valid_dir = make_driver_dir(tmp_path / "valid", manifest=True, dll=True)
+    write_entries([str(missing_dir), str(valid_dir)])
+    assert is_driver_registered() is True
+
+    # 5. 末尾の \. 付きでも normpath 経由で正しく認識
+    write_entries([f"{valid_dir}{os.sep}."])
+    assert is_driver_registered() is True
 
 
 def test_driver_package_manifests_conform_to_openvr_spec() -> None:

@@ -11,6 +11,15 @@
 //   - Prop_IgnoreMotionForStandby_Bool = true / TrackedControllerRole_OptOut を設定し、
 //     位置追跡・スタンバイ・左右コントローラー割当を妨げない。
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#endif
+
 #include <openvr_driver.h>
 
 #include "state_json_parser.h"
@@ -36,11 +45,17 @@ constexpr const char* kTrackingSystemName = "ftbatterylink";
 using ftbatterylink::BatteryStateFile;
 using ftbatterylink::EffectiveBatteryState;
 using ftbatterylink::EvaluateBatteryState;
-using ftbatterylink::ReadStateFile;
+using ftbatterylink::ReadStateFileWide;
+using ftbatterylink::Utf8ToWide;
 
 int64_t NowEpochMs() noexcept {
     using namespace std::chrono;
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+
+int64_t NowSteadyMs() noexcept {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 void LogDriver(const char* msg) noexcept {
@@ -52,12 +67,16 @@ void LogDriver(const char* msg) noexcept {
     }
 }
 
-std::string DefaultStateFilePath() {
-    const char* local_app_data = std::getenv("LOCALAPPDATA");
-    if (local_app_data != nullptr && local_app_data[0] != '\0') {
-        return std::string(local_app_data) + "\\FTBatteryLink\\openvr_battery_state.json";
+std::wstring DefaultStateFilePathWide() {
+    wchar_t* raw = nullptr;
+    size_t len = 0;
+    if (_wdupenv_s(&raw, &len, L"LOCALAPPDATA") == 0 && raw != nullptr) {
+        std::unique_ptr<wchar_t, decltype(&std::free)> guard(raw, &std::free);
+        if (guard.get()[0] != L'\0') {
+            return std::wstring(guard.get()) + L"\\FTBatteryLink\\openvr_battery_state.json";
+        }
     }
-    return "openvr_battery_state.json";
+    return L"openvr_battery_state.json";
 }
 
 vr::ETrackedDeviceClass ParseDeviceClass(const std::string& name) noexcept {
@@ -76,7 +95,7 @@ vr::ETrackedDeviceClass ParseDeviceClass(const std::string& name) noexcept {
 class FtBatteryDeviceDriver final : public vr::ITrackedDeviceServerDriver {
 public:
     FtBatteryDeviceDriver(
-        std::string state_file_path,
+        std::wstring state_file_path,
         vr::ETrackedDeviceClass device_class,
         bool report_pose_valid,
         double hidden_y_meters,
@@ -166,7 +185,7 @@ public:
             return;
         }
         try {
-            const BatteryStateFile parsed = ReadStateFile(state_file_path_, default_ttl_seconds_);
+            const BatteryStateFile parsed = ReadStateFileWide(state_file_path_, default_ttl_seconds_);
             const EffectiveBatteryState next = EvaluateBatteryState(parsed, NowEpochMs());
 
             const bool changed = !has_pushed_initial_ ||
@@ -225,7 +244,7 @@ private:
         return pose;
     }
 
-    std::string state_file_path_;
+    std::wstring state_file_path_;
     vr::ETrackedDeviceClass device_class_ = vr::TrackedDeviceClass_Controller;
     bool report_pose_valid_ = true;
     double hidden_y_meters_ = -1000.0;
@@ -245,15 +264,17 @@ public:
         std::string device_class_name = "controller";
         bool pose_is_valid = true;
         double hidden_y_meters = -1000.0;
-        std::string state_file_path;
+        std::wstring state_file_path;
+        bool has_invalid_custom_path = false;
         int32_t poll_interval_ms = 1000;
         int32_t default_ttl_seconds = 75;
         int32_t register_delay_ms = 3000;
 
         try {
             vr::EVRSettingsError err = vr::VRSettingsError_None;
-            char buf[512] = {};
+            char buf[4096] = {};
             vr::VRSettings()->GetString(kDriverSection, "device_class", buf, sizeof(buf), &err);
+            buf[sizeof(buf) - 1] = '\0';
             if (err == vr::VRSettingsError_None && buf[0] != '\0') {
                 device_class_name = buf;
             }
@@ -273,8 +294,29 @@ public:
             err = vr::VRSettingsError_None;
             std::memset(buf, 0, sizeof(buf));
             vr::VRSettings()->GetString(kDriverSection, "state_file_path", buf, sizeof(buf), &err);
-            if (err == vr::VRSettingsError_None && buf[0] != '\0') {
-                state_file_path = buf;
+            buf[sizeof(buf) - 1] = '\0';
+            if (err == vr::VRSettingsError_None) {
+                const size_t raw_len = std::strlen(buf);
+                bool has_embedded_nul = false;
+                for (size_t i = raw_len + 1; i < sizeof(buf); ++i) {
+                    if (buf[i] != '\0') {
+                        has_embedded_nul = true;
+                        break;
+                    }
+                }
+                if (raw_len >= sizeof(buf) - 1 || has_embedded_nul) {
+                    state_file_path.clear();
+                    has_invalid_custom_path = true;
+                    LogDriver("ftbatterylink: truncated or malformed state_file_path setting ignored.\n");
+                } else if (raw_len > 0 && !Utf8ToWide(std::string_view(buf, raw_len), state_file_path)) {
+                    state_file_path.clear();
+                    has_invalid_custom_path = true;
+                    LogDriver("ftbatterylink: invalid UTF-8 state_file_path setting ignored.\n");
+                }
+            } else if (err != vr::VRSettingsError_UnsetSettingHasNoDefault) {
+                state_file_path.clear();
+                has_invalid_custom_path = true;
+                LogDriver("ftbatterylink: failed to read state_file_path setting; staying disconnected.\n");
             }
 
             err = vr::VRSettingsError_None;
@@ -297,12 +339,12 @@ public:
         } catch (...) {
         }
 
-        if (state_file_path.empty()) {
-            state_file_path = DefaultStateFilePath();
+        if (state_file_path.empty() && !has_invalid_custom_path) {
+            state_file_path = DefaultStateFilePathWide();
         }
         poll_interval_ms_ = poll_interval_ms;
         register_delay_ms_ = register_delay_ms;
-        init_time_ms_ = NowEpochMs();
+        init_time_ms_ = NowSteadyMs();
         device_registered_ = false;
         device_class_ = ParseDeviceClass(device_class_name);
 
@@ -326,7 +368,7 @@ public:
         if (register_delay_ms_ <= 0) {
             TryRegisterDevice();
         }
-        last_poll_ms_ = NowEpochMs();
+        last_poll_ms_ = NowSteadyMs();
         return vr::VRInitError_None;
     }
 
@@ -344,7 +386,7 @@ public:
         if (!device_) {
             return;
         }
-        const int64_t now_ms = NowEpochMs();
+        const int64_t now_ms = NowSteadyMs();
         if (!device_registered_) {
             // Virtual Desktop 等の左右コントローラーより後の ID になり、かつ ID < 16 を維持するタイミングで登録する
             int occupied = 0;
