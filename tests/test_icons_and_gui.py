@@ -483,7 +483,7 @@ def test_wrist_status_and_alert_settings(monkeypatch, scale):
     monkeypatch.setattr("ft_battery_link.auto_start.disable", lambda: True)
     registered = MagicMock(return_value=True)
     monkeypatch.setattr(gui, "is_driver_registered", registered)
-    settings = config.Settings(language="ja", wrist_battery_display=False)
+    settings = config.Settings(language="ja")
     try:
         monitor = MagicMock()
         monitor.clock_now.return_value = 100.0

@@ -550,13 +550,10 @@ def test_generate_poc_icons_produces_valid_32_and_64_pngs(tmp_path: Path) -> Non
     assert (rm_dir / "ftbatterylink_ft.tga").is_file()
 
 
-def test_production_openvr_bridge_and_settings_helpers(tmp_path: Path) -> None:
-    """本番モジュール ft_battery_link.openvr_bridge の書き出し・バックアップ・設定更新を検証する。"""
+def test_production_openvr_bridge_writes_and_stops(tmp_path: Path) -> None:
+    """本番モジュール ft_battery_link.openvr_bridge の書き出し・停止を検証する。"""
     from ft_battery_link.engine import BatterySnapshot
-    from ft_battery_link.openvr_bridge import (
-        OpenVRBatteryBridge,
-        ensure_activate_multiple_drivers,
-    )
+    from ft_battery_link.openvr_bridge import OpenVRBatteryBridge
 
     state_file = tmp_path / "openvr_battery_state.json"
     bridge = OpenVRBatteryBridge(
@@ -573,18 +570,6 @@ def test_production_openvr_bridge_and_settings_helpers(tmp_path: Path) -> None:
     bridge.mark_stopped()
     eff_stop = bridge_poc.evaluate_state_file(state_file, now_epoch_ms=1_700_000_000_000)
     assert eff_stop.connected is False and eff_stop.reason == "inactive:stopped"
-
-    # steamvr.vrsettings の activateMultipleDrivers バックアップ付き有効化
-    svr = tmp_path / "steamvr.vrsettings"
-    svr.write_text(json.dumps({"steamvr": {"enableHomeApp": True}}), encoding="utf-8")
-    ok, changed = ensure_activate_multiple_drivers(svr)
-    assert ok is True and changed is True
-    assert (tmp_path / "steamvr.vrsettings.ftbatterylink.bak").is_file()
-    updated = json.loads(svr.read_text(encoding="utf-8"))
-    assert updated["steamvr"]["activateMultipleDrivers"] is True
-    # 2回目は変更なし
-    ok2, changed2 = ensure_activate_multiple_drivers(svr)
-    assert ok2 is True and changed2 is False
 
 
 def test_cached_state_ok_republish_preserves_original_fetch_timestamp(
@@ -642,8 +627,6 @@ def test_non_dict_openvrpaths_never_raises_and_gui_starts_cleanly(
     from ft_battery_link.engine import BatterySnapshot
     from ft_battery_link.openvr_bridge import (
         OpenVRBatteryBridge,
-        find_steamvr_settings,
-        find_vrpathreg,
         is_driver_registered,
     )
 
@@ -653,8 +636,6 @@ def test_non_dict_openvrpaths_never_raises_and_gui_starts_cleanly(
     vrpaths.write_text(raw_vrpaths, encoding="utf-8")
 
     assert is_driver_registered() is False
-    assert isinstance(find_vrpathreg(), (Path, type(None)))
-    assert isinstance(find_steamvr_settings(), (Path, type(None)))
 
     monitor = MagicMock()
     monitor.notifier = MagicMock()
