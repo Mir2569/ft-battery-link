@@ -16,8 +16,6 @@ NareFace（ナレトラ）のバッテリー残量とファームウェアのバ
 
 [機能と設定](docs/features.md) ｜ [構成・ビルド](docs/structure.md) ｜ [トラブルシューティング](docs/troubleshooting.md) ｜ [NareFace 公式オンラインマニュアル](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
 
-> 外部ツール向けのローカルHTTPサーバーを廃止しました。外部ツールや自作ウィジェットは `/ft` と `/icon.png` から残量やアイコンを取得できなくなります。手首表示と低残量通知は引き続き使えます。
-
 ## 画面イメージ（参考）
 
 | 状態・詳細（ダーク） | 設定（ライト） |

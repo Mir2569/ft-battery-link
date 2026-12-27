@@ -16,8 +16,6 @@ When you switch devices or automatic detection selects a different host, the app
 
 [Features and settings](docs/features.en.md) · [Project layout and build](docs/structure.en.md) · [Troubleshooting](docs/troubleshooting.en.md) · [Official NareFace online manual](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
 
-> The local HTTP server has been removed. External tools and custom widgets can no longer get battery levels or icons from `/ft` and `/icon.png`. Wrist display and low battery alerts still work.
-
 ## Screenshots (Reference)
 
 | Overview (Dark) | Settings (Light) |

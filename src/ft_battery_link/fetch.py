@@ -19,10 +19,11 @@ import re
 import socket
 import time
 
+from . import __version__
 from .mdns import mdns_full_name
 from .soc import PREFIX_BYTES, extract
 
-USER_AGENT = "ft-battery-link/0.1.0"
+USER_AGENT = f"ft-battery-link/{__version__}"
 MAX_RESPONSE_BYTES = 16384
 MAX_STATUS_READS = 1
 _CHUNK_HEX_RE = re.compile(rb"[0-9A-Fa-f]+")

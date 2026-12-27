@@ -59,7 +59,3 @@ python -m pytest tests -q
 # Pass the folder containing OpenVR SDK (v2.18.4) openvr_driver.h via --openvr-include to bundle the SteamVR driver
 python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/: Setup EXE, Portable ZIP, SHA256SUMS.txt
 ```
-
-## Unmeasured
-
-Connection to a real NareFace device, coexistence with the HMD, long-run load and video impact, EXE runtime on a Python-less PC, and uninstall were not measured.

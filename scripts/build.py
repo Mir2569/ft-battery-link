@@ -1,6 +1,6 @@
 """ビルド: Windows EXE → ポータブルZIP・セットアップ → SHA256。
 
-成果物は dist/ にローカル検証用として生成する。GitHub Releases 公開は行わない。
+成果物は dist/ に生成する（セットアップ・ポータブルZIP・SHA256SUMS.txt）。
 """
 from __future__ import annotations
 

@@ -59,7 +59,3 @@ python -m pytest tests -q
 # OpenVR SDK (v2.18.4) の openvr_driver.h 配置先を --openvr-include で指定すると SteamVR ドライバーも同梱
 python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/ にセットアップ・ポータブルZIP・SHA256SUMS.txt
 ```
-
-## 未測定項目
-
-実機NareFaceへの接続、HMD共存、長時間負荷と映像への影響、PythonなしPCでの実動作（EXEの実行確認）、アンインストールは未測定です。
