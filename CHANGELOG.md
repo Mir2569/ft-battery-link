@@ -1,6 +1,8 @@
 # CHANGELOG
 
-## 未リリース / Unreleased
+## 1.0.0 (2026-12-27)
+
+- #96 初回公開リリース（`1.0.0`）に向けてパッケージ版番号と `User-Agent` を `1.0.0` に更新し、日英 README への Releases・変更履歴リンク追加、公開文書・docstring 内の古い注記整理、および AI 向け開発ガイドへの文書同期・リリース準備手順の追記を実施。Bumped the package version and `User-Agent` to `1.0.0` for the initial public release, added Releases and Changelog links to both READMEs, retired outdated transitional notes, and documented documentation-sync and release checklists in the AI development guides.
 
 - #66 本番コード（`gui.py` / `fetch.py`）内のテスト用分岐（`_styled_ui`・モック救済 `hasattr`・`isinstance(HTTPConnection)`）を除去し、`tests/conftest.py` へ Windows Tcl/Tk 経路補完・`make_app`・`fake_dns`・`load_build_module` 共通 fixture を集約。`App.__new__` / `gui.App.*` 直接呼び出しと `test_xsoverlay.py` の固定 `sleep` 待機ループを解消し、`BatteryGauge` のフォント所有権と破棄を適正化。Removed test-only branches (`_styled_ui`, mock-rescue `hasattr` guards, and `isinstance(HTTPConnection)` checks) from production code (`gui.py` / `fetch.py`), consolidated shared `TCL_LIBRARY`/`TK_LIBRARY` setup, `make_app`, `fake_dns`, and `load_build_module` fixtures in `tests/conftest.py`, eliminated `App.__new__` / unbound `gui.App.*` test calls and fixed `sleep` polling loops in `test_xsoverlay.py`, and bound `BatteryGauge`'s font to its master widget with clean teardown.
 

@@ -9,6 +9,27 @@
 3. 変更前の失敗条件を合成データで再現し、[回帰検証](testing.md)を選ぶ。ユーザーに見える変更は日英README・CHANGELOG・関連文書、GUI変更は該当する日英画像も同じコミットに含める。
 4. 仕様廃止時には実装、設定、翻訳、テスト、モック、配布物、プライバシー説明、AI用資料を横断確認する。例えば #72 では `git grep -n -E '42137|local_http|/ft([^a-zA-Z_]|$)|/icon\.png'` の結果を精査し、過去の記録と現行の案内を分ける。
 
+## 文書同期とリリース準備
+
+変更時は影響する文書を同じコミットで更新する。別ファイルの日英対だけでなく、1ファイル内に日本語節と英語節を持つ文書（`privacy.md`・`third_party_licenses.md`・`CHANGELOG.md`・Issueテンプレート）の片側更新漏れに注意する。
+
+| 変更内容 | 確認・同期する対象 |
+|---|---|
+| 導入手順・配布形式・要件 | `README.md`・`README.en.md`、`scripts/notice.ja.txt`・`scripts/notice.en.txt`、`scripts/setup.iss`（`[CustomMessages]` 日英） |
+| 画面・操作・文言・エラー案内 | `src/ft_battery_link/i18n.py`、`docs/features.md`・`docs/features.en.md`、`docs/troubleshooting.md`・`docs/troubleshooting.en.md`、合成データの参考画像（`docs/images/` 日英4枚のうち該当画面） |
+| 設定キー・保存先・通信・外部起動 | `docs/privacy.md`（日本語節と `# Privacy Policy` 英語節）、`.github/ISSUE_TEMPLATE/bug_report.md`・`feature_request.md` |
+| モジュール構成・経路・ビルド引数 | `docs/structure.md`・`docs/structure.en.md`、`docs/ai/architecture.md`（ドライバー変更時は `poc/openvr_driver/README.md` も確認） |
+| 依存パッケージ・同梱物・除外設定 | `requirements.txt`・`requirements-dev.txt`、`ft-battery-link.spec`、`scripts/build.py`（ライセンス収集対象）、`docs/third_party_licenses.md`（日本語節と `# Third-Party Licenses` 英語節） |
+| 設計判断・開発規約・Skills | `AGENTS.md`、`CLAUDE.md`、`docs/ai/*.md`、`.agents/skills/*/SKILL.md` と `.claude/skills/*/SKILL.md`（両方を同内容に揃える） |
+| ユーザーや保守に影響する全変更 | `CHANGELOG.md`（通常開発時は先頭の `## 未リリース / Unreleased` に日英併記で追記） |
+
+### リリース準備（版番号更新）の確認手順
+
+1. `src/ft_battery_link/__init__.py` の `__version__ = "X.Y.Z"` をトップレベル文字列リテラルのまま更新する（`fetch.py` の `USER_AGENT` が参照し、`scripts/build.py` が import せず `ast.parse` で抽出して Inno Setup の `/DAppVersion` に渡すため、動的計算にしない）。
+2. `CHANGELOG.md` の `## 未リリース / Unreleased` を `## X.Y.Z (YYYY-MM-DD)` に確定する（リリース後の次回変更時に先頭へ `## 未リリース / Unreleased` を新設する）。
+3. 上表の全対象とモジュール docstring を横断確認し、日英片側の更新漏れ、相対リンク・見出しアンカー切れ、廃止済み機能や開発中・未測定・保留の古い注記が残っていないか `git grep` で検査する。`CHANGELOG.md` の過去版記録や `docs/investigation.md`・`docs/issue70_openvr_wrist_investigation.md` の一次資料調査記録は履歴として保持し、現行仕様の案内と区別する。
+4. GitHub Releases の公開やリポジトリ公開設定の変更はユーザーの明示依頼範囲でのみ行う。配布物は版更新コミットのマージ後に [配布物手順](testing.md#配布物) に従って検証する。
+
 ## GitHubでの作業
 
 - 対象はフォルダー名から推測せず、`git remote get-url origin` と GitHub の既定ブランチで確認する。Issueは症状と関連モジュールで開閉両方を検索する。新規投稿前にも重複を確認する。

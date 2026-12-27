@@ -260,3 +260,10 @@ def test_fetch_rejects_negative_chunk_and_enforces_deadline_and_close(monkeypatc
     with pytest.raises(fetch.FetchError):
         fetch.fetch_prefix("cam.local", port3, timeout=0.25, require_marker=False)
     t3.join(timeout=2.0)
+
+
+def test_user_agent_matches_package_version():
+    import ft_battery_link
+
+    assert ft_battery_link.__version__ == "1.0.0"
+    assert fetch.USER_AGENT == f"ft-battery-link/{ft_battery_link.__version__}"

@@ -16,8 +16,6 @@ When you switch devices or automatic detection selects a different host, the app
 
 [Features and settings](docs/features.en.md) · [Project layout and build](docs/structure.en.md) · [Troubleshooting](docs/troubleshooting.en.md) · [Official NareFace online manual](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
 
-> The local HTTP server has been removed. External tools and custom widgets can no longer get battery levels or icons from `/ft` and `/icon.png`. Wrist display and low battery alerts still work.
-
 ## Screenshots (Reference)
 
 | Overview (Dark) | Settings (Light) |
@@ -28,7 +26,7 @@ When you switch devices or automatic detection selects a different host, the app
 
 ## Setup
 
-Choose either the **Installer edition (recommended)** or the **Portable edition** to install and run the app.
+Download either the **Installer edition (recommended)** or the **Portable edition** from [Releases](https://github.com/Mir2569/ft-battery-link/releases) to install and run the app.
 
 ### Installer edition (recommended)
 
@@ -66,4 +64,4 @@ Get-FileHash .\FT-Battery-Link-Setup.exe -Algorithm SHA256
 
 </details>
 
-[Privacy](docs/privacy.md#privacy-policy) · [API investigation (Japanese)](docs/investigation.md) · [Third-party licenses](docs/third_party_licenses.md#third-party-licenses) · [MIT License](LICENSE)
+[Changelog](CHANGELOG.md) · [Privacy](docs/privacy.md#privacy-policy) · [API investigation (Japanese)](docs/investigation.md) · [Third-party licenses](docs/third_party_licenses.md#third-party-licenses) · [MIT License](LICENSE)

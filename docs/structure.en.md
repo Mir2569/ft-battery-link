@@ -28,6 +28,7 @@ flowchart TD
 
 ### Startup, settings and supporting files
 
+- `__init__.py`: package version (`__version__`, referenced by `fetch.py` for `User-Agent` and parsed by `scripts/build.py` for the installer version)
 - `__main__.py`: application entrypoint (single-instance guard, engine/notifier/GUI/OpenVR battery bridge wiring)
 - `config.py`: settings save/load (`%APPDATA%\FTBatteryLink`; no secrets)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)
@@ -59,7 +60,3 @@ python -m pytest tests -q
 # Pass the folder containing OpenVR SDK (v2.18.4) openvr_driver.h via --openvr-include to bundle the SteamVR driver
 python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/: Setup EXE, Portable ZIP, SHA256SUMS.txt
 ```
-
-## Unmeasured
-
-Connection to a real NareFace device, coexistence with the HMD, long-run load and video impact, EXE runtime on a Python-less PC, and uninstall were not measured.

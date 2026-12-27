@@ -16,8 +16,6 @@ NareFace（ナレトラ）のバッテリー残量とファームウェアのバ
 
 [機能と設定](docs/features.md) ｜ [構成・ビルド](docs/structure.md) ｜ [トラブルシューティング](docs/troubleshooting.md) ｜ [NareFace 公式オンラインマニュアル](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
 
-> 外部ツール向けのローカルHTTPサーバーを廃止しました。外部ツールや自作ウィジェットは `/ft` と `/icon.png` から残量やアイコンを取得できなくなります。手首表示と低残量通知は引き続き使えます。
-
 ## 画面イメージ（参考）
 
 | 状態・詳細（ダーク） | 設定（ライト） |
@@ -28,7 +26,7 @@ NareFace（ナレトラ）のバッテリー残量とファームウェアのバ
 
 ## セットアップ手順
 
-用途に合わせて **インストーラー版（推奨）** または **ポータブル版** のどちらかを選んで導入します。
+[Releases](https://github.com/Mir2569/ft-battery-link/releases) から、用途に合わせて **インストーラー版（推奨）** または **ポータブル版** のどちらかを選んで導入します。
 
 ### インストーラー版（推奨）
 
@@ -66,4 +64,4 @@ Get-FileHash .\FT-Battery-Link-Setup.exe -Algorithm SHA256
 
 </details>
 
-[プライバシー](docs/privacy.md) ｜ [規約・API 調査](docs/investigation.md) ｜ [第三者ライセンス](docs/third_party_licenses.md) ｜ [MIT ライセンス](LICENSE)
+[変更履歴](CHANGELOG.md) ｜ [プライバシー](docs/privacy.md) ｜ [規約・API 調査](docs/investigation.md) ｜ [第三者ライセンス](docs/third_party_licenses.md) ｜ [MIT ライセンス](LICENSE)

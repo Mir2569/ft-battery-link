@@ -28,6 +28,7 @@ flowchart TD
 
 ### 起動・設定と補助機能
 
+- `__init__.py`: パッケージ版番号（`__version__`。`fetch.py` の `User-Agent` と `scripts/build.py` のインストーラー版番号が参照）
 - `__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジの接続）
 - `config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）
@@ -59,7 +60,3 @@ python -m pytest tests -q
 # OpenVR SDK (v2.18.4) の openvr_driver.h 配置先を --openvr-include で指定すると SteamVR ドライバーも同梱
 python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/ にセットアップ・ポータブルZIP・SHA256SUMS.txt
 ```
-
-## 未測定項目
-
-実機NareFaceへの接続、HMD共存、長時間負荷と映像への影響、PythonなしPCでの実動作（EXEの実行確認）、アンインストールは未測定です。
