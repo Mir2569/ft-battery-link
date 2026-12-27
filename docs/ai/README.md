@@ -5,6 +5,7 @@
 | 依頼の例 | 選ぶ Skill | 最初に読む資料 |
 |---|---|---|
 | 作業を引き継ぐ、設計の影響を調べる | `ftbl-development` | [開発と引き継ぎ](development.md)・[設計判断](decisions.md) |
+| 文書を同期する、リリース準備を行う | `ftbl-development`・`ftbl-build` | [文書同期とリリース準備](development.md#文書同期とリリース準備)・[配布物](testing.md#配布物) |
 | 機器を検出できない、FWだけ空になる | `ftbl-device` | [取得と識別](architecture.md#取得と識別) |
 | 高倍率で保存できない、翻訳が残る | `ftbl-gui` | [画面と翻訳](testing.md#画面と翻訳) |
 | 手首に表示されない、通知が重複する | `ftbl-steamvr` | [手首表示と通知](architecture.md#手首表示と通知) |

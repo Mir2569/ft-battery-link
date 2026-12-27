@@ -28,6 +28,7 @@ flowchart TD
 
 ### 起動・設定と補助機能
 
+- `__init__.py`: パッケージ版番号（`__version__`。`fetch.py` の `User-Agent` と `scripts/build.py` のインストーラー版番号が参照）
 - `__main__.py`: アプリ起動入口（多重起動防止・エンジン/通知/GUI/OpenVR状態ブリッジの接続）
 - `config.py`: 設定の保存・読み出し（`%APPDATA%\FTBatteryLink`。秘密を含めない）
 - `mdns.py`: MDNS設定名の名前解決（短名に `.local` を一度だけ補う。二重付加しない）

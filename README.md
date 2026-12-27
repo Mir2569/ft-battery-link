@@ -26,7 +26,7 @@ NareFace（ナレトラ）のバッテリー残量とファームウェアのバ
 
 ## セットアップ手順
 
-用途に合わせて **インストーラー版（推奨）** または **ポータブル版** のどちらかを選んで導入します。
+[Releases](https://github.com/Mir2569/ft-battery-link/releases) から、用途に合わせて **インストーラー版（推奨）** または **ポータブル版** のどちらかを選んで導入します。
 
 ### インストーラー版（推奨）
 
@@ -64,4 +64,4 @@ Get-FileHash .\FT-Battery-Link-Setup.exe -Algorithm SHA256
 
 </details>
 
-[プライバシー](docs/privacy.md) ｜ [規約・API 調査](docs/investigation.md) ｜ [第三者ライセンス](docs/third_party_licenses.md) ｜ [MIT ライセンス](LICENSE)
+[変更履歴](CHANGELOG.md) ｜ [プライバシー](docs/privacy.md) ｜ [規約・API 調査](docs/investigation.md) ｜ [第三者ライセンス](docs/third_party_licenses.md) ｜ [MIT ライセンス](LICENSE)

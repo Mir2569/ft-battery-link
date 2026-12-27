@@ -1,6 +1,6 @@
 # 実装を追う順序
 
-Python の起点は `run.py` → `src/ft_battery_link/__main__.py`。以下のPythonモジュールは同パッケージ内。経路や担当ファイルの変更時は、利用者向けの構成図と対応表（[日本語](../structure.md)・[英語](../structure.en.md)）も同期する。
+Python の起点は `run.py` → `src/ft_battery_link/__main__.py`、版番号の単一情報源は `src/ft_battery_link/__init__.py` の文字列リテラル `__version__`（`fetch.py` の `User-Agent` と `scripts/build.py` の AST 解析が参照）。以下のPythonモジュールは同パッケージ内。経路や担当ファイルの変更時は、利用者向けの構成図と対応表（[日本語](../structure.md)・[英語](../structure.en.md)）も同期する。
 
 ## 取得と識別
 

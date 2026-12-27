@@ -26,7 +26,7 @@ When you switch devices or automatic detection selects a different host, the app
 
 ## Setup
 
-Choose either the **Installer edition (recommended)** or the **Portable edition** to install and run the app.
+Download either the **Installer edition (recommended)** or the **Portable edition** from [Releases](https://github.com/Mir2569/ft-battery-link/releases) to install and run the app.
 
 ### Installer edition (recommended)
 
@@ -64,4 +64,4 @@ Get-FileHash .\FT-Battery-Link-Setup.exe -Algorithm SHA256
 
 </details>
 
-[Privacy](docs/privacy.md#privacy-policy) · [API investigation (Japanese)](docs/investigation.md) · [Third-party licenses](docs/third_party_licenses.md#third-party-licenses) · [MIT License](LICENSE)
+[Changelog](CHANGELOG.md) · [Privacy](docs/privacy.md#privacy-policy) · [API investigation (Japanese)](docs/investigation.md) · [Third-party licenses](docs/third_party_licenses.md#third-party-licenses) · [MIT License](LICENSE)
