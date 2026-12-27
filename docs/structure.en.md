@@ -28,6 +28,7 @@ flowchart TD
 
 ### Startup, settings and supporting files
 
+- `__init__.py`: package version (`__version__`, referenced by `fetch.py` for `User-Agent` and parsed by `scripts/build.py` for the installer version)
 - `__main__.py`: application entrypoint (single-instance guard, engine/notifier/GUI/OpenVR battery bridge wiring)
 - `config.py`: settings save/load (`%APPDATA%\FTBatteryLink`; no secrets)
 - `mdns.py`: MDNS settings-name resolution (appends `.local` exactly once; never double-appends)

@@ -6,8 +6,9 @@
   envelope: {sender, target:"xsoverlay", command, jsonData(JSON文字列), rawData}
   SendNotification: audioPath を空にすると無音（"Empty is silent."）
 
-手首の電池一覧へのカスタム項目追加コマンドは開発者資料で確認できていない
-ため保留（docs/investigation.md）。本クライアントは通知のみ使用する。
+WebSocket API には手首の電池一覧へ項目を追加するコマンドがないため
+（docs/investigation.md）、本クライアントは通知送信のみを担当する
+（手首の電池一覧は openvr_bridge と同梱 SteamVR ドライバーで提供する）。
 """
 from __future__ import annotations
 
