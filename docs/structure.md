@@ -4,14 +4,14 @@
 
 ## プロジェクト構成
 
-画面表示・手首表示・通知には同じ残量データを使います。手首表示と低残量通知は、XSOverlay に届くまでの経路が異なります。
+NARE FACIAL TRACKER（ナレトラ）から取得した残量を PC 表示・手首表示・通知に使います。手首表示と低残量通知は、XSOverlay に届くまでの経路が異なります。
 
 ```mermaid
 flowchart TD
     A["手動設定"] --> D["接続先を選択"]
     B["Baballonia 設定"] --> D
     C["検証済みIP"] --> D
-    D --> E["NareFace<br/>から取得"] --> F["残量・FW版・<br/>設定名を検証"]
+    D --> E["ナレトラ<br/>から取得"] --> F["残量・FW版・<br/>設定名を検証"]
     F --> G["画面とトレイ"]
     F --> H["ローカル<br/>状態ファイル"] --> I["同梱 OpenVR<br/>ドライバー"] --> J["SteamVR"] --> K["XSOverlay<br/>手首の電池一覧"]
     F --> L["残量の閾値判定"] --> M["公式 WebSocket"] --> N["XSOverlay<br/>低残量通知"]
@@ -23,7 +23,7 @@ flowchart TD
 | 機器からの取得 | LAN 内の機器から `GET /` の本文先頭256バイトだけを読み、リダイレクトを追跡しません。残量・FW版・設定名を個別に検証します。 | [fetch.py](../src/ft_battery_link/fetch.py), [soc.py](../src/ft_battery_link/soc.py) |
 | 取得と失効 | 既定で30秒ごとに取得し、最後の成功から75秒を超えた値は失効します。接続先の変更時には旧残量を無効化します。 | [engine.py](../src/ft_battery_link/engine.py), [gui.py](../src/ft_battery_link/gui.py) |
 | 画面とトレイ | 画面に残量とFW版を、トレイに残量を表示します。FW版が不明でも残量は表示します。 | [gui.py](../src/ft_battery_link/gui.py), [icons.py](../src/ft_battery_link/icons.py) |
-| 手首の電池一覧 | `openvr_battery_state.json` を追加の機器通信なしで更新します。同梱ドライバーが残量を SteamVR に渡します。 | [openvr_bridge.py](../src/ft_battery_link/openvr_bridge.py), [driver_ftbatterylink.cpp](../poc/openvr_driver/src/driver_ftbatterylink.cpp) |
+| 手首の電池一覧 | `openvr_battery_state.json` を追加の機器通信なしで更新します。同梱ドライバーが残量を SteamVR に渡し、XSOverlay が手首に表示します。 | [openvr_bridge.py](../src/ft_battery_link/openvr_bridge.py), [driver_ftbatterylink.cpp](../poc/openvr_driver/src/driver_ftbatterylink.cpp) |
 | 低残量通知 | 既定で20%、10%、5%の各段階で1回ずつ `SendNotification` を送り、25%以上で再び通知できるようにします。 | [notify.py](../src/ft_battery_link/notify.py), [gui.py](../src/ft_battery_link/gui.py), [xsoverlay.py](../src/ft_battery_link/xsoverlay.py) |
 
 ### 起動・設定と補助機能

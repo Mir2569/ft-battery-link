@@ -9,18 +9,20 @@
 
 ## Connection and notifications
 
-- Shows "Connection failed" → mistyped target, a host resolving outside the LAN, or device powered off / unreachable. Check the device IP / Baballonia settings (manual target takes priority over auto-discovery)
-- Auto-discovery does not work → Baballonia not installed, or `LastOpenedFaceCamera` is empty. Open the Face Camera in Baballonia once, or set `device_host` manually
+- If you see “Connection failed”, check that the tracker is on and connected to the same LAN as your PC. A manual host takes priority over automatic detection. Hosts outside the LAN are blocked.
+- If automatic detection fails, open Face Camera in Baballonia once. If you do not use Baballonia or detection still fails, enter the tracker’s IP address or hostname in **Settings → Manual host** and click **Save settings**. Clear the field and save to resume automatic detection.
 - Battery shows "--%" / data expired → device powered off or network failure. The app never concludes "device gone"; it recovers automatically on successful communication
 - "Name resolution: failed" → OS name-resolution support is environment-dependent; a failure does not mean the device is gone. A manual IP target connects directly
-- No notifications → notifications are paused while XSOverlay is stopped; they resume automatically when XSOverlay starts
+- If alerts are missing in VR, check that XSOverlay and SteamVR are running. Alerts pause while XSOverlay is stopped and resume when it starts. Alerts do not require the wrist display driver.
 - If the firmware version shows `-`, the device version is unavailable. Battery readings can still appear. If a link fails to open, check your default browser.
 
 ## FT is missing from the wrist battery list
 
+Close the SteamVR dashboard to see the [XSOverlay wrist panel](https://xsoverlay.vercel.app/getting-started/wrist-overlay). If you see time remaining, click the battery widget to switch to percentages.
+
 1. Keep FT Battery Link running. Check that it shows **Connected** and a percentage. If it shows `--%`, check the device connection first.
 2. Open **Settings → Options**. Select **Show battery level on the XSOverlay wrist panel** and click **Save settings**.
-3. If you see **SteamVR driver not registered**, install SteamVR first, then run setup with **Register SteamVR virtual battery driver** selected. For a portable copy, follow the [driver registration steps](features.en.md#portable-driver-registration).
+3. If you see **SteamVR driver not registered** in the installer edition, run setup with **Register SteamVR virtual battery driver** selected. For a portable copy, follow the [driver registration steps](features.en.md#portable-driver-registration).
 4. Restart FT Battery Link, SteamVR and XSOverlay after registration. Check that `ftbatterylink` is enabled in SteamVR under **Settings → Startup / Shutdown → Manage Add-ons**. A registered driver may still be disabled or point to a folder you moved.
 
 ## Settings and diagnostics

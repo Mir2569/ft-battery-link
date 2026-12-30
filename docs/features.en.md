@@ -4,8 +4,10 @@
 
 ## Using the app
 
+Connect your PC and NARE FACIAL TRACKER (NareTra) to the same LAN. Open **Overview** to check the battery level and current firmware version.
+
 - Settings are created at `%APPDATA%\FTBatteryLink\settings.json` when you first click Save settings on the Settings tab
-- If auto-discovery fails, enter a LAN IP or hostname under Manual host on the Settings tab and save. Clear it to resume discovery
+- The app normally detects the tracker from Baballonia’s settings. If auto-discovery fails, enter the tracker’s LAN IP address or hostname in **Settings → Manual host** and click **Save settings**. Clear the field and save to resume automatic detection.
 - Use the top-right language button to switch languages.
 - Close to hide to the tray. Use the tray menu to restore or quit. Closing exits if the tray is unavailable. Auto-start registration requires the EXE
 - When **Auto-start (optional)** is enabled on the Settings tab, you can also enable **Start minimized to system tray on auto-start** (registers HKCU Run with `--minimized` so sign-in starts hidden in the system tray when tray support is available, falling back to showing the window if the tray is unavailable or fails to initialize)
@@ -14,9 +16,9 @@ Run `ft-battery-link.exe --preview` to inspect the GUI with device and XSOverlay
 
 ## Wrist display
 
-1. Install SteamVR and leave **Register SteamVR virtual battery driver** selected during setup. For the portable edition, follow the registration steps below.
+1. For the installer edition, leave **Register SteamVR virtual battery driver** selected during setup. For the portable edition, follow the registration steps below.
 2. In **Settings → Options**, turn on **Show battery level on the XSOverlay wrist panel** and click **Save settings**. It is on by default.
-3. Keep FT Battery Link running and check that it shows a battery percentage. Open the XSOverlay wrist panel and look for **FT**. If SteamVR or XSOverlay was running when you registered the driver, restart both first.
+3. Once FT Battery Link shows a battery percentage, keep it running and look for **FT** on the XSOverlay wrist panel. If XSOverlay or SteamVR was running during registration, restart both first.
 
 **Overview → Device & Network** and **Settings → Options** show the saved setting and driver registration. Check your headset to confirm the result.
 
@@ -36,11 +38,13 @@ Open Command Prompt in SteamVR's `bin\win64` folder. Replace `<extracted folder>
 
 ### How the wrist display works
 
-The app shares its latest reading with the bundled SteamVR driver through `%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`. The driver makes no extra requests to NareFace. It disconnects the virtual device when no reading is available, the reading expires (75 seconds by default), sharing with SteamVR is disabled, or the app exits normally.
+The app shares its latest reading with the bundled SteamVR driver through `%LOCALAPPDATA%\FTBatteryLink\openvr_battery_state.json`. The driver makes no extra requests to the tracker. It disconnects the virtual device when no reading is available, the reading expires (75 seconds by default), the wrist display is turned off, or the app exits normally.
 
 See the [Issue #70 investigation (Japanese)](issue70_openvr_wrist_investigation.md) and [API investigation (Japanese)](investigation.md) for technical details.
 
 ## Battery alerts
+
+XSOverlay alerts work even if the wrist display is off or the bundled driver is not registered.
 
 In **Settings → Connection & Alerts → Battery levels for alerts (%)**, enter whole numbers from 0 to 99 separated by commas, such as `20, 10, 5`. Click **Save settings**. Each level triggers once. If a reading crosses multiple levels, only the lowest one triggers. Alerts reset at 25% by default. The reset level automatically rises above the highest configured alert level if needed.
 

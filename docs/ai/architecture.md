@@ -18,8 +18,8 @@ Python の起点は `run.py` → `src/ft_battery_link/__main__.py`、版番号�
 
 | 症状 | 追う経路 | 切り分け |
 |---|---|---|
-| 手首にFTが出ない | `openvr_bridge.py` → 状態JSON → [OpenVRドライバー](../../poc/openvr_driver/src/driver_ftbatterylink.cpp) → SteamVR | 設定の保存、ドライバー同梱・登録、状態の鮮度、HMD描画の順に確認する。 |
-| 通知が来ない | `notify.py`・`engine.py` → `gui.py` の送信処理 → `xsoverlay.py` | 閾値判定、接続、送信結果、送信済み確定を分ける。公式WebSocketの `SendNotification` を使う。 |
+| 手首にFTが出ない | `openvr_bridge.py` → 状態JSON → [OpenVRドライバー](../../poc/openvr_driver/src/driver_ftbatterylink.cpp) → SteamVR → XSOverlay の手首の電池一覧 | 設定の保存、ドライバー同梱・登録、状態の鮮度、HMD描画の順に確認する。 |
+| 通知が来ない | `notify.py`・`engine.py` → `gui.py` の送信処理 → `xsoverlay.py` → XSOverlay | 閾値判定、接続、送信結果、送信済み確定を分ける。公式WebSocketの `SendNotification` を使う。 |
 
 接続先の保存時は要求世代を進め、ポーラーで適用した世代と一致する場合だけ結果を公開する。自動検出先の変更時も取得前に残量を無効化する。検出の一時失敗は変更と区別する。
 

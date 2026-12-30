@@ -43,7 +43,7 @@ tkinter、http.client、socket、ipaddress、hashlib、json、threading、winreg
 - Baballonia: "Babble Software Distribution License 1.0"（Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC、SPDX NOASSERTION、非商業制限あり）。本アプリはコード・ファイル転用せず、ユーザー自身のPC上の設定ファイル `LocalSettings.json` の読み取りのみ（根拠: docs/investigation.md §3）。
 - XSOverlay: Steam購入アプリ。改変・パッチは Steam Subscriber Agreement により Valve の書面同意が必要（根拠: docs/investigation.md §2）。本アプリは公式WebSocket APIのみ使用し、改変しない。
 - SteamVR: Valve の VR ランタイム（同梱しない）。ユーザー環境の `vrpathreg.exe` で同梱 OpenVR ドライバー（`ftbatterylink`）の登録・解除のみを行う。
-- NareFace / NareMotion: 機器・公式サイト。出典URLのみ引用し、資産転用なし。
+- NARE FACIAL TRACKER（ナレトラ）/ NareMotion: 機器・公式サイト。出典URLのみ引用し、資産転用なし。
 
 ## 商標・第三者資産
 
@@ -93,7 +93,7 @@ Both editions include the application `LICENSE` and upstream license texts for t
 - **Baballonia**: "Babble Software Distribution License 1.0" (Copyright 2025 PARADIGM REALITY ENHANCEMENT LABS LLC, SPDX `NOASSERTION`, non-commercial restrictions). This app never copies Baballonia code or files and only reads the user's local `LocalSettings.json` file (see `docs/investigation.md` §3).
 - **XSOverlay**: Purchased on Steam. Modifying or patching it requires Valve's written permission under the Steam Subscriber Agreement (see `docs/investigation.md` §2). This app uses only the official WebSocket API and never modifies XSOverlay.
 - **SteamVR**: Valve's VR runtime (not bundled). Only the user's installed `vrpathreg.exe` is invoked during setup/uninstall to register or unregister the bundled OpenVR driver (`ftbatterylink`).
-- **NareFace / NareMotion**: Hardware and official site. Only official source URLs are referenced; no third-party assets are copied.
+- **NARE FACIAL TRACKER (NareTra) / NareMotion**: Hardware and official site. Only official source URLs are referenced; no third-party assets are copied.
 
 ## Trademarks & third-party assets
 

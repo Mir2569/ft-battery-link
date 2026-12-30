@@ -52,4 +52,4 @@ GitHub Releases に添付するのは `FT-Battery-Link-Setup.exe` と `FT-Batter
 
 ## 手動確認の依頼
 
-自動検証の範囲を伝え、必要な項目だけ利用者に依頼する。手首表示なら設定保存後の登録状態、SteamVRとXSOverlay起動後のHMD内のFT表示を順に確認してもらう。通知は別にテスト通知の到達を聞く。確認できた段階だけを報告する。
+自動検証の範囲を伝え、必要な項目だけ利用者に依頼する。手首表示では、SteamVR へのドライバー登録と、HMD 内での XSOverlay の描画を別々に確認する。XSOverlay と SteamVR の動作中に SteamVR ダッシュボードを閉じ、XSOverlay の手首の電池一覧で「FT」と残量を確認してもらう。通知は別にテスト通知の到達を聞く。確認できた段階だけを報告する。

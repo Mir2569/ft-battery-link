@@ -4,14 +4,14 @@
 
 ## Project layout
 
-One battery reading feeds the app, the wrist list and alerts. Wrist readings and low battery alerts reach XSOverlay through separate paths.
+The PC display, wrist panel and alerts use the same reading from the NARE FACIAL TRACKER (NareTra). Wrist readings and low battery alerts reach XSOverlay through separate paths.
 
 ```mermaid
 flowchart TD
     A["Manual host"] --> D["Select host"]
     B["Baballonia settings"] --> D
     C["Verified IP"] --> D
-    D --> E["Read NareFace"] --> F["Check battery, firmware and settings name"]
+    D --> E["Read tracker"] --> F["Check battery, firmware and settings name"]
     F --> G["Window and tray"]
     F --> H["Local state file"] --> I["Bundled OpenVR driver"] --> J["SteamVR"] --> K["XSOverlay wrist list"]
     F --> L["Check battery thresholds"] --> M["Official WebSocket"] --> N["XSOverlay low battery alert"]
@@ -23,7 +23,7 @@ flowchart TD
 | Device read | Read only the first 256 bytes of the LAN device’s `GET /` response body without following redirects. Validate battery level, firmware version and settings name separately. | [fetch.py](../src/ft_battery_link/fetch.py), [soc.py](../src/ft_battery_link/soc.py) |
 | Reading lifetime | By default, poll every 30 seconds and expire readings older than 75 seconds. Clear the old reading when the host changes. | [engine.py](../src/ft_battery_link/engine.py), [gui.py](../src/ft_battery_link/gui.py) |
 | Window and tray | Show battery level and firmware in the window and battery level in the tray. A missing firmware version does not hide the reading. | [gui.py](../src/ft_battery_link/gui.py), [icons.py](../src/ft_battery_link/icons.py) |
-| Wrist list | Update `openvr_battery_state.json` without polling the device again. The bundled driver reports the reading to SteamVR. | [openvr_bridge.py](../src/ft_battery_link/openvr_bridge.py), [driver_ftbatterylink.cpp](../poc/openvr_driver/src/driver_ftbatterylink.cpp) |
+| Wrist list | Update `openvr_battery_state.json` without polling the device again. The bundled driver reports the reading to SteamVR, and XSOverlay displays it on the wrist panel. | [openvr_bridge.py](../src/ft_battery_link/openvr_bridge.py), [driver_ftbatterylink.cpp](../poc/openvr_driver/src/driver_ftbatterylink.cpp) |
 | Low battery alerts | By default, call `SendNotification` once per level at 20%, 10% and 5%. Re-arm at 25% or higher. | [notify.py](../src/ft_battery_link/notify.py), [gui.py](../src/ft_battery_link/gui.py), [xsoverlay.py](../src/ft_battery_link/xsoverlay.py) |
 
 ### Startup, settings and supporting files
