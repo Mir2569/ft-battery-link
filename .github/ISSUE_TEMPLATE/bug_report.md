@@ -17,7 +17,7 @@ labels: bug
 ## 環境 / Environment
 
 - Windows のバージョン / Windows version:
-- 配布形式（セットアップ / ZIP）とバージョン・SHA256（任意、該当行の先頭8文字可）またはソースのコミットハッシュ / Edition (Setup / ZIP) and version or optional SHA256 (first 8 characters of matching line) or source commit hash:
+- 配布形式（セットアップ / ZIP）とバージョン・SHA-256（任意、ハッシュ値の先頭8文字可）またはソースのコミットハッシュ / Edition (Setup / ZIP) and version or optional SHA-256 (first 8 characters of the hash) or source commit hash:
 - SteamVR / XSOverlay のバージョン（既知の場合） / SteamVR / XSOverlay version (if known):
 
 ## 診断 / Diagnostics

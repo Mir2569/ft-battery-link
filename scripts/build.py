@@ -1,12 +1,11 @@
-"""ビルド: Windows EXE → ポータブルZIP・セットアップ → SHA256。
+"""ビルド: Windows EXE → ポータブルZIP・セットアップ。
 
-成果物は dist/ に生成する（セットアップ・ポータブルZIP・SHA256SUMS.txt）。
+成果物は dist/ に生成する（セットアップ・ポータブルZIP）。
 """
 from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import os
 import shutil
 import tempfile
@@ -258,11 +257,6 @@ def verify_exe_archive(exe_path: Path) -> None:
         raise RuntimeError(f"Forbidden Pillow ImageMath entry bundled in EXE: {forbidden}")
 
 
-def write_checksums(files: list[Path]) -> None:
-    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files]
-    (DIST / "SHA256SUMS.txt").write_text("".join(lines), encoding="ascii")
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--portable-only", action="store_true")
@@ -285,6 +279,5 @@ if __name__ == "__main__":
     verify_exe_archive(DIST / "ft-battery-link.exe")
     if not args.portable_only:
         files.append(build_setup(files[0], compiler))
-    write_checksums(files)
     for path in files:
         print(f"built: {path}")

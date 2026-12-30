@@ -54,9 +54,9 @@ Both editions share settings. Only one copy can be registered for auto-start. La
 By default, the app discovers the device target from Baballonia's settings. If detection fails, enter the device's LAN IP address or hostname in **Settings → Manual host** and click **Save settings**. Clear the field and save to resume automatic detection.
 
 <details>
-<summary>Optional SHA256 verification</summary>
+<summary>Optional SHA-256 verification</summary>
 
-Before running, compare the PowerShell result below with the matching filename in `SHA256SUMS.txt`. Substitute the ZIP name for the portable edition. Stop if they differ.
+Run this command in PowerShell in the download folder. Compare the Hash column with the SHA-256 value copied from the same file under **Assets** on GitHub Releases. For the portable edition, use `FT-Battery-Link-Portable.zip`. Do not run the file if the values differ.
 
 ```powershell
 Get-FileHash .\FT-Battery-Link-Setup.exe -Algorithm SHA256

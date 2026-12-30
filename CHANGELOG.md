@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 未リリース / Unreleased
+
+- #98 配布物をインストーラーとポータブル ZIP に絞りました。各ファイルの SHA-256 は GitHub Releases の Assets で確認できます。The release now includes only the installer and portable ZIP. Find each file’s SHA-256 under Assets on GitHub Releases.
+
 ## 1.0.0 (2026-12-27)
 
 - #96 初回公開リリース（`1.0.0`）に向けてパッケージ版番号と `User-Agent` を `1.0.0` に更新し、日英 README への Releases・変更履歴リンク追加、公開文書・docstring 内の古い注記整理、および AI 向け開発ガイドへの文書同期・リリース準備手順の追記を実施。Bumped the package version and `User-Agent` to `1.0.0` for the initial public release, added Releases and Changelog links to both READMEs, retired outdated transitional notes, and documented documentation-sync and release checklists in the AI development guides.

@@ -28,7 +28,7 @@
 1. `src/ft_battery_link/__init__.py` の `__version__ = "X.Y.Z"` をトップレベル文字列リテラルのまま更新する（`fetch.py` の `USER_AGENT` が参照し、`scripts/build.py` が import せず `ast.parse` で抽出して Inno Setup の `/DAppVersion` に渡すため、動的計算にしない）。
 2. `CHANGELOG.md` の `## 未リリース / Unreleased` を `## X.Y.Z (YYYY-MM-DD)` に確定する（リリース後の次回変更時に先頭へ `## 未リリース / Unreleased` を新設する）。
 3. 上表の全対象とモジュール docstring を横断確認し、日英片側の更新漏れ、相対リンク・見出しアンカー切れ、廃止済み機能や開発中・未測定・保留の古い注記が残っていないか `git grep` で検査する。`CHANGELOG.md` の過去版記録や `docs/investigation.md`・`docs/issue70_openvr_wrist_investigation.md` の一次資料調査記録は履歴として保持し、現行仕様の案内と区別する。
-4. GitHub Releases の公開やリポジトリ公開設定の変更はユーザーの明示依頼範囲でのみ行う。配布物は版更新コミットのマージ後に [配布物手順](testing.md#配布物) に従って検証する。
+4. GitHub Releases の公開やリポジトリ公開設定の変更はユーザーの明示依頼範囲でのみ行う。配布物は版更新コミットのマージ後に [配布物手順](testing.md#配布物) に従って検証する。添付対象はセットアップとポータブル ZIP のみ。[リリース時の照合](testing.md#リリース時の照合)に従い、GitHub 標準の SHA-256 を利用する。
 
 ## GitHubでの作業
 

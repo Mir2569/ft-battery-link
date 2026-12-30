@@ -55,7 +55,7 @@
 - 基本検証は CI と同じコマンドを使う: `pip install -r requirements-dev.txt` → `python -m pytest tests -q`（合成データ・隔離）。実機適用禁止。
 - 構文検査は `python -m py_compile` のみ（対象をimportせず、生成されたキャッシュはコミットしない）。文書のみ変更でも `git diff --check` を実行。
 - 実行できなかった検証は「未実行の理由」を報告する。GUI・実機の動作は自動検証まで行い、手動確認手順を提示して結果を仰ぐ。
-- ビルドは `python scripts/build.py`（EXE・ZIP・SHA256）。ドライバー同梱の検証は [CIと同じ引数](docs/ai/testing.md#配布物) を確認する。GitHub Releases への公開はユーザーの明示依頼時に限る。
+- ビルドは `python scripts/build.py`（セットアップ・ポータブルZIPの2点を配布。SHA-256 は GitHub Releases の Assets で照合）。ドライバー同梱の検証は [CIと同じ引数](docs/ai/testing.md#配布物) を確認する。GitHub Releases への公開はユーザーの明示依頼時に限る。
 
 ## 文書同期
 
