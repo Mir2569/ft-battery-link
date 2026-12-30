@@ -30,7 +30,7 @@
 - LAN 内機器（私用ネットワーク範囲のみ解決されるホスト。ループバックは拒否）の `GET /` 先頭 256 バイトのみ。リダイレクトは追跡しません
 - Baballonia の設定ファイル `LocalSettings.json`（ローカルファイル読み取りのみ・ネットワーク送信なし）から `LastOpenedFaceCamera` キーの値だけを読みます
 - XSOverlay のローカル WebSocket `ws://localhost:42070`（通知送信のみ）
-- SteamVR（OpenVR）ドライバー登録状態の確認・登録: GUI は `%LOCALAPPDATA%\openvr\openvrpaths.vrpath` を読み取り専用で参照して `ftbatterylink` の登録状態のみを表示します。セットアップおよびアンインストール時のみ、SteamVR 公式の `vrpathreg.exe` で同梱ドライバーフォルダーを登録・解除します（ドライバー自身は一切のネットワーク通信を行わず、上記のローカル状態ファイルのみを読み取ります）
+- SteamVR（OpenVR）ドライバー登録状態の確認・登録: GUI は `%LOCALAPPDATA%\openvr\openvrpaths.vrpath` を読み取り専用で参照して `ftbatterylink` の登録状態のみを表示します。セットアップとアンインストーラーは SteamVR の `vrpathreg.exe` を使って手首表示用ドライバーを登録・解除します。ポータブル版では[利用者が手動で登録・解除](features.md#ポータブル版のドライバー登録)します（ドライバー自身は一切のネットワーク通信を行わず、上記のローカル状態ファイルのみを読み取ります）
 - 公式Discordと更新ガイド（Notion）はボタンを押したときだけ既定のブラウザーで開きます。URL に機器情報や設定は含めません。リンク先への通信はブラウザーが行います。
 - MDNS 名前解決: 機器ページに `window.__MDNS` がある場合のみ、OS の標準名前解決（`socket.getaddrinfo("<name>.local", ...)`）を単発で実行します（ネットワークスキャンや自動書き込みは行いません）
 - 設定画面のブラウザ起動: 「本体設定画面を開く」ボタンを押したときのみ、検証済み LAN 内 IP のルートページ（`http://<verified_ip>:<device_port>/`、`/ota` は不使用）を既定のブラウザで開きます
@@ -70,7 +70,7 @@
 - Reads only the first 256 bytes of `GET /` on the LAN device (hosts resolving exclusively to private LAN IPv4 ranges; loopback rejected). Redirects are never followed
 - Reads only `LastOpenedFaceCamera` from Baballonia's local `LocalSettings.json` (local file read only; no network transmission)
 - Connects to XSOverlay's local WebSocket `ws://localhost:42070` (sending notifications only)
-- SteamVR (OpenVR) driver registration check & setup: the GUI performs a read-only check of `%LOCALAPPDATA%\openvr\openvrpaths.vrpath` to display whether `ftbatterylink` is registered. Only setup and uninstall invoke SteamVR's official `vrpathreg.exe` to register or unregister the bundled driver folder (the driver itself performs zero network access and reads only the local state file above)
+- SteamVR (OpenVR) driver registration check & setup: the GUI performs a read-only check of `%LOCALAPPDATA%\openvr\openvrpaths.vrpath` to display whether `ftbatterylink` is registered. The installer and uninstaller use SteamVR’s `vrpathreg.exe` to register or remove the wrist display driver. Portable users [register and remove it manually](features.en.md#portable-driver-registration) (the driver itself performs zero network access and reads only the local state file above)
 - The official Discord and update guide (Notion) open in your default browser only when you select their buttons. The browser contacts the linked site. The URLs contain no device data or settings.
 - mDNS name resolution: when `window.__MDNS` is present, performs a single-shot OS name resolution (`socket.getaddrinfo("<name>.local", ...)`) without scanning or writing records
 - Device settings page launch: only when you click **Open device settings page**, opens the root page of the verified LAN IP (`http://<verified_ip>:<device_port>/`; never `/ota`) in your default browser
