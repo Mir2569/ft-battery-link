@@ -2,7 +2,9 @@
 
 [English](README.en.md) | 日本語
 
-FT Battery Link は、NARE FACIAL TRACKER（ナレトラ）のバッテリー残量と現在のファームウェアバージョンを PC で確認できる非公式アプリです。タスクトレイに常駐でき、Windows へのサインイン時に自動起動する設定もあります。
+FT Battery Link は、NARE FACIAL TRACKER（ナレトラ）のバッテリー残量と現在のファームウェアバージョンを PC で確認できる非公式アプリです。
+タスクトレイに常駐でき、Windows へのサインイン時に自動起動する設定もあります。
+XSOverlay を導入している場合はトラッカー一覧からバッテリー残量を表示できます。
 
 [機能と設定](docs/features.md) ｜ [構成・ビルド](docs/structure.md) ｜ [トラブルシューティング](docs/troubleshooting.md) ｜ [NareFace 公式オンラインマニュアル](https://angry-omelet-2c9.notion.site/3d60cdbfcda6801f9644c2cf1063e44e)
 
