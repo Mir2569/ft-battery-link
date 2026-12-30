@@ -58,5 +58,5 @@ pip install -r requirements-dev.txt
 python -m pytest tests -q
 # Inno Setup 6.4以降の6系の ISCC.exe をPATHに追加。ZIPのみなら --portable-only を指定
 # OpenVR SDK (v2.18.4) の openvr_driver.h 配置先を --openvr-include で指定すると SteamVR ドライバーも同梱
-python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/ にセットアップ・ポータブルZIP・SHA256SUMS.txt
+python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/ にセットアップ・ポータブルZIP
 ```

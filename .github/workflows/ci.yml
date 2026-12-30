@@ -37,6 +37,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest tests -q
       - name: Build installer and portable ZIP
+        id: packages
         shell: pwsh
         run: |
           $openvrDir = Join-Path $env:RUNNER_TEMP "openvr_include"
@@ -55,12 +56,12 @@ jobs:
           $env:PATH = "$inno;$env:PATH"
           python scripts/build.py --openvr-include "$openvrDir"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (Test-Path dist/SHA256SUMS.txt) { throw "Unexpected checksum file" }
+          $hashes = @{}
           foreach ($file in 'FT-Battery-Link-Setup.exe','FT-Battery-Link-Portable.zip') {
-            $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
-            if ((Get-Content dist/SHA256SUMS.txt -Encoding UTF8) -notcontains "$hash  $file") {
-              throw "Checksum mismatch for $file"
-            }
+            $hashes[$file] = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
           }
+          "hashes=$($hashes | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
       - name: Check installer reaches license page without installing
         shell: pwsh
         run: |
@@ -177,6 +178,18 @@ jobs:
           if ((Test-Path $runKey) -and (Get-ItemProperty -Path $runKey -Name "FTBatteryLink" -ErrorAction SilentlyContinue)) {
             throw "FTBatteryLink Run entry remained after uninstall"
           }
+      - name: Verify release files after smoke tests
+        shell: pwsh
+        env:
+          BUILD_HASHES: ${{ steps.packages.outputs.hashes }}
+        run: |
+          $expected = $env:BUILD_HASHES | ConvertFrom-Json -AsHashtable
+          if ($expected.Count -ne 2) { throw "Missing build hashes" }
+          foreach ($file in $expected.Keys) {
+            $hash = (Get-FileHash "dist/$file" -Algorithm SHA256).Hash
+            if ($hash -ne $expected[$file]) { throw "Checksum mismatch for $file" }
+            Write-Host "$hash  $file"
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: >-
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
@@ -187,4 +200,3 @@ jobs:
           path: |
             dist/FT-Battery-Link-Setup.exe
             dist/FT-Battery-Link-Portable.zip
-            dist/SHA256SUMS.txt

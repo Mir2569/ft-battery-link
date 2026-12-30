@@ -35,14 +35,20 @@ git diff --check
 [ビルド処理](../../scripts/build.py) と [CI](../../.github/workflows/ci.yml) の引数を照合する。`python scripts/build.py` の成功だけではドライバー同梱を判定できない。ドライバーを含む検証ではCIと同じハッシュを確認したヘッダーのディレクトリを `--openvr-include` に指定する。外部取得が許可されていなければCIの結果と区別して報告する。
 
 1. `test_installer.py` と [セットアップ定義](../../scripts/setup.iss) で日英の案内、登録処理と同梱物を確認する。
-2. インストーラーとポータブルZIPのSHA256を `SHA256SUMS.txt` と照合する。ZIP内のドライバーDLL、マニフェスト、アイコン、OpenVRを含むライセンスと不要ファイルの混入を確認する。
+2. CI ではセットアップとポータブル ZIP の SHA-256 をビルド直後に記録し、起動・導入・削除の検証後に再計算して一致を確認する。ZIP内のドライバーDLL、マニフェスト、アイコン、OpenVRを含むライセンスと不要ファイルの混入を確認する。
 3. 隔離した展開先のEXEを `--preview` で起動し、応答を確認する。実環境のインストールや登録は行わない。
+
+### リリース時の照合
+
+GitHub Releases に添付するのは `FT-Battery-Link-Setup.exe` と `FT-Battery-Link-Portable.zip` のみ。チェックサム一覧は生成・添付しない。以前のビルドで残ったファイルの混入を防ぐため、アップロード時は2つのファイル名を明示する。
+
+各ファイルの `Get-FileHash -Algorithm SHA256` の結果を、同じコミットの配布物を生成した CI 実行の検証ログと比較する。添付後は Assets の SHA-256（API では `digest` の `sha256:` に続く値）とも照合する。公開後に再ダウンロードしたファイルでも確認する。大文字と小文字は区別しない。
 
 ### CI の成果物を取得する
 
 通常は main への push でのみ、Windows ジョブの検証後に `ft-battery-link-windows` を7日間保存する。PR、作業ブランチやタグへの push でも検証は実行し、アップロードだけをスキップする。
 
-実機検証用に配布物が必要なときは、GitHub の Actions → ci → Run workflow で対象ブランチを選び、「Windows 配布物を1日間保存」にチェックを入れて実行する。手動実行は main でも既定では保存しない。実行結果の Artifacts からインストーラー、ポータブル ZIP、`SHA256SUMS.txt` をまとめて取得し、対象のコミットと両ジョブの結果を確認する。
+実機検証用に配布物が必要なときは、GitHub の Actions → ci → Run workflow で対象ブランチを選び、「Windows 配布物を1日間保存」にチェックを入れて実行する。手動実行は main でも既定では保存しない。実行結果の Artifacts からインストーラーとポータブル ZIP の2点を取得し、対象のコミットと両ジョブの結果を確認する。
 
 ## 手動確認の依頼
 

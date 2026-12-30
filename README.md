@@ -54,9 +54,9 @@ SteamVR が別ドライブにある場合も、OpenVR の設定からインス�
 通常は Baballonia の設定ファイルから接続先を自動検出します。機器が見つからないときは「設定」→「手動ホスト」に機器の LAN 内 IP アドレスかホスト名を入力し、「設定を保存」を押します。空欄で保存すると自動検出に戻ります。
 
 <details>
-<summary>SHA256の照合（任意）</summary>
+<summary>SHA-256 の照合（任意）</summary>
 
-実行前にPowerShellで次のコマンドを実行し、`SHA256SUMS.txt` の同じファイル名の行と比較できます。ポータブル版はファイル名をZIPに置き換えます。不一致の場合は実行しないでください。
+ダウンロード先で PowerShell を開き、次のコマンドの Hash 欄と GitHub Releases の「Assets」で同じファイル名の横からコピーした SHA-256 値を比較します。ポータブル版ではファイル名を `FT-Battery-Link-Portable.zip` に変更します。一致しない場合は実行しないでください。
 
 ```powershell
 Get-FileHash .\FT-Battery-Link-Setup.exe -Algorithm SHA256

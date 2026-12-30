@@ -92,7 +92,7 @@ def test_registration_follows_only_current_exe(monkeypatch):
     assert not auto_start.disable()
 
 
-def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch, load_build_module):
+def test_build_setup_uses_only_zip_contents(tmp_path, monkeypatch, load_build_module):
     build = load_build_module()
     monkeypatch.setattr(build, "DIST", tmp_path)
     portable = tmp_path / "FT-Battery-Link-Portable.zip"
@@ -115,10 +115,8 @@ def test_build_uses_only_zip_contents_and_hashes_both(tmp_path, monkeypatch, loa
 
     monkeypatch.setattr(build.subprocess, "run", compile_setup)
     setup = build.build_setup(portable, "ISCC.exe")
-    build.write_checksums([portable, setup])
-    lines = (tmp_path / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
-    assert len(lines) == 2 and lines[0].endswith("  " + portable.name)
-    assert lines[1] == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  " + setup.name
+    assert setup.read_bytes() == b"abc"
+    assert set(tmp_path.iterdir()) == {portable, setup, tmp_path / "unrelated.txt"}
 
 
 def test_spec_run_and_iss_bytecode_and_uninstall_contracts():

@@ -58,5 +58,5 @@ pip install -r requirements-dev.txt
 python -m pytest tests -q
 # Add Inno Setup 6.4+ (6.x) ISCC.exe to PATH or use --portable-only for ZIP only
 # Pass the folder containing OpenVR SDK (v2.18.4) openvr_driver.h via --openvr-include to bundle the SteamVR driver
-python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/: Setup EXE, Portable ZIP, SHA256SUMS.txt
+python scripts/build.py --openvr-include <OPENVR_HEADERS_DIR>   # dist/: Setup EXE, Portable ZIP
 ```
